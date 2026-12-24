@@ -48,14 +48,9 @@ export function App() {
       {!boardFullscreen && (
       <header className="h-14 sticky top-0 z-50 bg-white/95 backdrop-blur border-b border-neutral-200/90 px-4 flex items-center justify-between gap-4 shrink-0">
         <div className="flex items-center gap-5 min-w-0 flex-1">
-          <button type="button" onClick={() => navigate('/')} className="flex items-center gap-2 cursor-pointer shrink-0">
-            <span className="w-6 h-6 rounded-md bg-[#141414] grid grid-cols-2 gap-0.5 p-1">
-              <span className="bg-[#ef4438] rounded-[1px]" />
-              <span className="bg-white/70 rounded-[1px]" />
-              <span className="bg-white/40 rounded-[1px]" />
-              <span className="bg-[#2bd475] rounded-[1px]" />
-            </span>
-            <span className="font-semibold text-[15px] tracking-tight text-neutral-900">WmCanvas</span>
+          <button type="button" onClick={() => navigate('/')} className="flex items-center gap-2.5 cursor-pointer shrink-0">
+            <img src="/logo.svg" alt="WmCanvas logo" className="w-8 h-8 rounded-lg shrink-0 block" />
+            <span className="font-semibold text-[16px] tracking-tight text-neutral-900">WmCanvas</span>
           </button>
 
           <nav className="flex items-center gap-1 shrink-0">

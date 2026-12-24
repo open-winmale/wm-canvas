@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="frontend/public/logo.svg" alt="WmCanvas Logo" width="88" height="88" />
+
 # WmCanvas
 
 **基于 `wmshare` 数据生态的可交互金融网格画布与 AI 看板**
@@ -22,6 +24,16 @@
 WmCanvas 是一个轻量的金融看板产品。每张卡片都是一份单文件 HTML（内嵌 CSS/JS 与数据契约），运行在独立来源的沙箱 iframe 中，通过 Bridge SDK 接收后端推送的真实数据；数据源由后端直接调用 [wmshare](https://github.com/open-winmale/wmshare) Python SDK 获取，密钥只在后端进程内使用。
 
 内置的 AI 看板智能体（基于 Pi RPC 运行时）可以根据自然语言查询数据接口、编写卡片 HTML、绑定真实接口并调整画布布局。整个过程不需要手动配置代码绑定表单，卡片发生异常时由卡片自身展示真实错误与重试入口。
+
+## 界面预览
+
+**金融网格看板**：时钟、市场温度、K 线、权重热力墙等多卡片自由组合与拖拽编排。
+
+![WmCanvas 金融网格看板](docs/images/wmcanvas-home.png)
+
+**AI 智能体搭建**：在右侧对话面板用自然语言描述需求，自动检索数据接口、编写卡片并放上画布。
+
+![WmCanvas AI 智能体搭建](docs/images/wmcanvas-ai.png)
 
 ## 核心特性
 
