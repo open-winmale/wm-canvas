@@ -4,6 +4,7 @@ import type { CardDef, Placement } from '../types/domain';
 import { CardRenderer } from './CardRenderer';
 import { CardActionButtons } from './CardActionButtons';
 import { useBodyScrollLock } from '../components/Modal';
+import { isElementPickerActive } from '../agent/elementPickerBus';
 
 interface Props {
   placement: Placement | null;
@@ -35,7 +36,7 @@ export function CardExpandModal({
   useBodyScrollLock(!!placement && !!card);
   useEffect(() => {
     if (!placement) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !isElementPickerActive()) onClose(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [placement, onClose]);
@@ -54,7 +55,7 @@ export function CardExpandModal({
         style={{ width: 'min(1440px, 94vw)', height: '88vh' }}
       >
         <div className="relative h-10 flex-shrink-0 flex items-center px-4 bg-[#191919] border-b border-white/[0.06]">
-          <span className="text-xs text-neutral-400 tracking-wide truncate pr-28">{card.name}</span>
+          <span className="text-xs text-neutral-400 tracking-wide truncate pr-36">{card.name}</span>
           <CardActionButtons
             placement={placement}
             card={card}

@@ -46,12 +46,12 @@ export function computeImageTargetSize(width: number, height: number, maxEdge = 
   };
 }
 
-export function canSubmitComposer(text: string, items: ComposerAttachment[], imageCapable: boolean): boolean {
+export function canSubmitComposer(text: string, items: ComposerAttachment[], imageCapable: boolean, extraContextCount = 0): boolean {
   for (const item of items) {
     if (item.status !== 'ready') return false;
     if (item.meta?.kind === 'image' && !imageCapable) return false;
   }
-  return text.trim().length > 0 || items.length > 0;
+  return text.trim().length > 0 || items.length > 0 || extraContextCount > 0;
 }
 
 export function formatBytes(size: number): string {

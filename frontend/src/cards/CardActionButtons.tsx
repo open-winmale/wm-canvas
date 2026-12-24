@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   BookmarkPlus,
   Copy,
@@ -7,11 +7,13 @@ import {
   MoreHorizontal,
   RefreshCw,
   Scaling,
+  SquareMousePointer,
   Trash2,
   Unlock,
   X,
 } from 'lucide-react';
 import { MenuItem, PopoverMenu } from '../components/PopoverMenu';
+import { beginElementPicker, subscribeElementPickerActive } from '../agent/elementPickerBus';
 import { useToast } from '../components/Toast';
 import type { CardDef, Placement } from '../types/domain';
 
@@ -45,6 +47,8 @@ export function CardActionButtons({
   const { toast } = useToast();
   const hasQueryData = Object.values(card.bindings || {}).some((b: any) => b && b.type === 'query');
   const [menuOpen, setMenuOpen] = useState(false);
+  const [pickerActive, setPickerActive] = useState(false);
+  useEffect(() => subscribeElementPickerActive(setPickerActive), []);
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
   const moreBtnRef = useRef<HTMLButtonElement>(null);
 
@@ -63,6 +67,20 @@ export function CardActionButtons({
           onMouseDown={(e) => e.stopPropagation()}
           onPointerDown={(e) => e.stopPropagation()}
         >
+          <button
+            type="button"
+            data-no-drag
+            data-testid="expand-modal-pick-element"
+            aria-label="选择元素标注"
+            title="选择元素标注（加入 AI 输入框）"
+            onClick={(e) => {
+              e.stopPropagation();
+              beginElementPicker({ fromModal: true, mode: 'element', onCommitted: () => onCloseModal?.() });
+            }}
+            className={`h-7 w-7 rounded-lg flex items-center justify-center cursor-pointer ${pickerActive ? 'bg-blue-500/25 text-blue-200 ring-1 ring-blue-400/50' : 'text-neutral-200 hover:text-white hover:bg-white/10'}`}
+          >
+            <SquareMousePointer size={15} strokeWidth={2.2} />
+          </button>
           <button
             ref={moreBtnRef}
             type="button"

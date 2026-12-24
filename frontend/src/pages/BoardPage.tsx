@@ -7,6 +7,8 @@ import { MenuItem, PopoverMenu } from '../components/PopoverMenu';
 import { useToast } from '../components/Toast';
 import { GridCanvas } from '../grid/GridCanvas';
 import { AgentPanel } from '../agent/AgentPanel';
+import { ElementPickerHost } from '../agent/ElementPickerHost';
+import { isElementPickerActive } from '../agent/elementPickerBus';
 import { AddCardDrawer } from '../editor/AddCardDrawer';
 import { useUi } from '../context/UiContext';
 import { NewPageModal, PageSettingsModal } from './PageModals';
@@ -89,6 +91,7 @@ export function BoardPage() {
     if (!boardFullscreen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      if (isElementPickerActive()) return;
       if (document.querySelector('[role="dialog"], [role="menu"]')) return;
       setBoardFullscreen(false);
     };
@@ -97,6 +100,18 @@ export function BoardPage() {
   }, [boardFullscreen, setBoardFullscreen]);
 
   useEffect(() => () => setBoardFullscreen(false), [setBoardFullscreen]);
+
+  useEffect(() => {
+    const onDraft = () => setAgentOpen(true);
+    window.addEventListener('wm:agent-draft', onDraft);
+    window.addEventListener('wm:element-chip-add', onDraft);
+    window.addEventListener('wm:agent-open-panel', onDraft);
+    return () => {
+      window.removeEventListener('wm:agent-draft', onDraft);
+      window.removeEventListener('wm:element-chip-add', onDraft);
+      window.removeEventListener('wm:agent-open-panel', onDraft);
+    };
+  }, []);
 
   const handleCompact = async () => {
     setMoreOpen(false);
@@ -233,6 +248,7 @@ export function BoardPage() {
         pendingPrompt={aiPromptRequest}
         onConsumePendingPrompt={() => setAiPromptRequest(null)}
       />
+      <ElementPickerHost />
 
       <AddCardDrawer
         open={addOpen}

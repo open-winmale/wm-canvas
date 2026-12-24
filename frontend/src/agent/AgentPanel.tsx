@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, ArrowUp, CheckCircle2, ChevronDown, ChevronRight, FileText, History, Image as ImageIcon, Loader2, Paperclip, RotateCcw, Square, Trash2, Wrench, X, XCircle } from 'lucide-react';
+import { AlertTriangle, ArrowUp, CheckCircle2, ChevronDown, ChevronRight, FileText, History, Image as ImageIcon, LayoutGrid, Loader2, Paperclip, Plus, Square, SquareMousePointer, Trash2, Wrench, X, XCircle } from 'lucide-react';
 import { apiDelete, apiGet, apiPut } from '../api/client';
 import type { AgentPublicSettings } from '../settings/AgentSettingsSection';
 import { useUi } from '../context/UiContext';
@@ -9,6 +9,10 @@ import { useAgentSession, type AgentItem } from './useAgentSession';
 import { toolLabel } from './toolLabels';
 import { MarkdownText } from './MarkdownText';
 import { ComposerAttachment, IMAGE_ACCEPT, FILE_ACCEPT, canSubmitComposer, compressImageFile, formatBytes, isImageFile, uploadAttachment } from './attachments';
+import { isElementPickerActive, openElementChipEditor, subscribeElementPickerActive, toggleElementPicker } from './elementPickerBus';
+import { type ElementChipItem } from './elementPicker';
+import { buildRichPrompt, parseUserMessageSegments } from './elementRefFormat';
+import { clearEditorContent, getChipElementMeta, insertChipIntoEditor, insertTextIntoEditor, isRangeInside, serializeComposerEditor, setEditorPlainText, updateChipNode } from './richComposer';
 
 interface AgentStatus {
   available: boolean;
@@ -65,8 +69,11 @@ export function AgentPanel({
   const [historyLoading, setHistoryLoading] = useState(false);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [switchingModel, setSwitchingModel] = useState(false);
-  const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const inputRef = useRef<HTMLDivElement | null>(null);
   const [attachments, setAttachments] = useState<ComposerAttachment[]>([]);
+  const [chipCount, setChipCount] = useState(0);
+  const savedRangeRef = useRef<Range | null>(null);
+  const pendingChipQueueRef = useRef<ElementChipItem[]>([]);
   const attachmentsRef = useRef<ComposerAttachment[]>(attachments);
   attachmentsRef.current = attachments;
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
@@ -97,14 +104,8 @@ export function AgentPanel({
     .find((pr) => pr.id === agentSettings?.activeProviderId)?.models
     ?.find((m) => m.id === agentSettings?.activeModel);
   const imageCapable = activeModelSpec?.image === true;
-  const canSend = canSubmitComposer(input, attachments, imageCapable);
-
-  useEffect(() => {
-    const el = inputRef.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${Math.min(Math.max(el.scrollHeight, 52), 160)}px`;
-  }, [input, open, ready]);
+  const canSend = canSubmitComposer(input, attachments, imageCapable, chipCount);
+  const isEditorEmpty = !input.trim() && chipCount === 0;
 
   useEffect(() => {
     setHistoryOpen(false);
@@ -133,6 +134,7 @@ export function AgentPanel({
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      if (isElementPickerActive()) return;
       if (document.querySelector('[role="dialog"]')) return;
       if (historyOpen) {
         setHistoryOpen(false);
@@ -161,6 +163,44 @@ export function AgentPanel({
   }, [page.id, sessionId]);
 
   useEffect(() => {
+    clearEditor();
+  }, [page.id]);
+
+  useEffect(() => {
+    const onChipAdd = (ev: Event) => {
+      const chip = (ev as CustomEvent<{ chip?: ElementChipItem }>).detail?.chip;
+      if (!chip) return;
+      pendingChipQueueRef.current.push(chip);
+      flushPendingChips();
+      window.setTimeout(() => flushPendingChips(), 80);
+    };
+    window.addEventListener('wm:element-chip-add', onChipAdd);
+    return () => window.removeEventListener('wm:element-chip-add', onChipAdd);
+  }, [setError]);
+
+  useEffect(() => {
+    if (open) flushPendingChips();
+  }, [open, ready]);
+
+  const addFilesRef = useRef<(files: File[]) => void>(() => {});
+  useEffect(() => {
+    const onDraft = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ text?: string; files?: File[] }>).detail || {};
+      const text = typeof detail.text === 'string' ? detail.text.trim() : '';
+      if (text) appendDraftText(text);
+      if (Array.isArray(detail.files) && detail.files.length) {
+        addFilesRef.current(detail.files);
+      }
+      window.setTimeout(() => inputRef.current?.focus(), 60);
+    };
+    window.addEventListener('wm:agent-draft', onDraft);
+    return () => window.removeEventListener('wm:agent-draft', onDraft);
+  }, []);
+
+  const [pickerActive, setPickerActive] = useState(false);
+  useEffect(() => subscribeElementPickerActive(setPickerActive), []);
+
+  useEffect(() => {
     if (!open || !pendingPrompt) return;
     if (handledPromptNonceRef.current === pendingPrompt.nonce) return;
     if (!status) return;
@@ -169,20 +209,147 @@ export function AgentPanel({
     if (text && ready && !isStreaming && !initializing) {
       void sendMessage(text);
     } else if (text) {
-      setInput(text);
-      window.setTimeout(() => inputRef.current?.focus(), 0);
+      window.setTimeout(() => applyPlainTextToEditor(text), 0);
     }
     onConsumePendingPrompt?.();
   }, [pendingPrompt, open, status, ready, isStreaming, initializing, sendMessage, onConsumePendingPrompt]);
 
-  if (!open) return null;
+  function syncEditorState() {
+    const editor = inputRef.current;
+    if (!editor) return;
+    const ser = serializeComposerEditor(editor);
+    setInput(ser.plainText);
+    setChipCount(ser.chips.length);
+  }
+
+  function saveCaretRange() {
+    const editor = inputRef.current;
+    const sel = window.getSelection();
+    if (!editor || !sel || sel.rangeCount === 0) return;
+    const r = sel.getRangeAt(0);
+    if (isRangeInside(editor, r)) savedRangeRef.current = r.cloneRange();
+  }
+
+  function clearEditor() {
+    const editor = inputRef.current;
+    if (editor) clearEditorContent(editor);
+    setInput('');
+    setChipCount(0);
+    savedRangeRef.current = null;
+  }
+
+  function applyPlainTextToEditor(text: string) {
+    const editor = inputRef.current;
+    if (!editor) return;
+    savedRangeRef.current = setEditorPlainText(editor, text);
+    syncEditorState();
+    editor.focus();
+  }
+
+  function appendDraftText(text: string) {
+    const editor = inputRef.current;
+    if (!editor) return;
+    const cur = serializeComposerEditor(editor).inlineText;
+    const range = document.createRange();
+    range.selectNodeContents(editor);
+    range.collapse(false);
+    savedRangeRef.current = insertTextIntoEditor(editor, (cur ? '\n\n' : '') + text, range);
+    syncEditorState();
+    editor.focus();
+  }
+
+  function flushPendingChips() {
+    const editor = inputRef.current;
+    if (!editor || !pendingChipQueueRef.current.length) return;
+    const existing = Array.from(editor.querySelectorAll('[data-chip-id]'))
+      .map((n) => getChipElementMeta(n))
+      .filter((c): c is ElementChipItem => !!c);
+    const queue = pendingChipQueueRef.current;
+    pendingChipQueueRef.current = [];
+    for (const chip of queue) {
+      if (existing.length >= 8) {
+        setError('单条消息最多添加 8 个标注');
+        break;
+      }
+      const dupCard = chip.kind === 'card' && chip.info.placementId && existing.some((c) => c.kind === 'card' && c.info.placementId === chip.info.placementId);
+      if (dupCard) continue;
+      if (existing.some((c) => c.id === chip.id)) continue;
+      savedRangeRef.current = insertChipIntoEditor(editor, chip, savedRangeRef.current);
+      existing.push(chip);
+    }
+    syncEditorState();
+    editor.focus();
+  }
+
+  function handleEditorClick(e: React.MouseEvent<HTMLDivElement>) {
+    const target = e.target as HTMLElement;
+    const removeBtn = target.closest('[data-chip-remove]');
+    if (removeBtn) {
+      const chipNode = removeBtn.closest('[data-chip-id]');
+      chipNode?.remove();
+      syncEditorState();
+      saveCaretRange();
+      return;
+    }
+    const chipNode = target.closest('[data-chip-id]');
+    if (chipNode) {
+      const meta = getChipElementMeta(chipNode);
+      if (!meta) return;
+      const node = chipNode;
+      openElementChipEditor({
+        chip: meta,
+        onSave: (nextComment) => {
+          updateChipNode(node, { ...meta, comment: nextComment });
+          syncEditorState();
+          inputRef.current?.focus();
+        },
+        onRemove: () => {
+          node.remove();
+          syncEditorState();
+        },
+      });
+    }
+  }
+
+  function handleEditorPaste(e: React.ClipboardEvent<HTMLDivElement>) {
+    const files: File[] = [];
+    const items = e.clipboardData?.items;
+    if (items) {
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].kind === 'file') {
+          const f = items[i].getAsFile();
+          if (f && isImageFile(f)) files.push(f);
+        }
+      }
+    }
+    e.preventDefault();
+    if (files.length) {
+      addFiles(files);
+      return;
+    }
+    const text = e.clipboardData?.getData('text/plain') || '';
+    const editor = inputRef.current;
+    if (text && editor) {
+      savedRangeRef.current = insertTextIntoEditor(editor, text, savedRangeRef.current);
+      syncEditorState();
+    }
+  }
 
   const handleSend = async () => {
-    if (!canSubmitComposer(input, attachments, imageCapable)) return;
-    const text = input.trim();
+    const editor = inputRef.current;
+    const ser = editor ? serializeComposerEditor(editor) : { inlineText: input, chips: [], plainText: input };
+    if (!canSubmitComposer(ser.plainText, attachments, imageCapable, ser.chips.length)) return;
+    const text = buildRichPrompt(ser.inlineText, ser.chips, {
+      pageTitle: document.title,
+      pageUrl: window.location.href,
+      capturedAt: new Date().toLocaleString('zh-CN', { hour12: false }),
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight,
+      dpr: window.devicePixelRatio || 1,
+    });
     const ids = attachments.filter((a) => a.status === 'ready' && a.meta).map((a) => a.meta!.id);
     const releaseUrls = attachments.map((a) => a.localPreviewUrl).filter(Boolean) as string[];
-    setInput('');
+    clearEditor();
     setAttachments([]);
     releaseUrls.forEach((u) => URL.revokeObjectURL(u));
     await sendMessage(text, ids);
@@ -247,6 +414,10 @@ export function AgentPanel({
     }
   };
 
+  addFilesRef.current = addFiles;
+
+  if (!open) return null;
+
   const removeAttachment = (localId: string) => {
     const target = attachmentsRef.current.find((a) => a.localId === localId);
     if (target?.localPreviewUrl) URL.revokeObjectURL(target.localPreviewUrl);
@@ -255,7 +426,7 @@ export function AgentPanel({
 
   return (
     <div
-      className="fixed right-4 top-[68px] bottom-[88px] w-[min(440px,calc(100vw-32px))] z-40 bg-white rounded-2xl shadow-2xl border border-neutral-200 flex flex-col overflow-hidden"
+      className={`fixed right-4 top-[68px] bottom-[88px] w-[min(440px,calc(100vw-32px))] z-40 bg-white rounded-2xl shadow-2xl border border-neutral-200 flex-col overflow-hidden ${pickerActive ? 'hidden' : 'flex'}`}
       data-testid="agent-panel"
     >
       <div className="h-12 px-4 border-b border-neutral-100 flex items-center justify-between gap-2 bg-white shrink-0">
@@ -276,13 +447,13 @@ export function AgentPanel({
           </button>
           <button
             type="button"
-            onClick={reset}
+            onClick={() => { clearEditor(); reset(); }}
             disabled={!ready}
             title="清空上下文，开启新对话"
             data-testid="agent-new-session"
             className="px-2 py-1.5 rounded-lg text-[11px] text-neutral-600 hover:bg-neutral-200/70 flex items-center gap-1 cursor-pointer disabled:opacity-40"
           >
-            <RotateCcw size={12} /> 新对话
+            <Plus size={13} strokeWidth={2.4} /> 新对话
           </button>
           <button
             type="button"
@@ -318,7 +489,7 @@ export function AgentPanel({
                         active ? 'bg-neutral-100' : 'hover:bg-neutral-50'
                       }`}
                       data-testid="agent-history-item"
-                      onClick={() => { switchSession(s.sessionId); setHistoryOpen(false); }}
+                      onClick={() => { clearEditor(); switchSession(s.sessionId); setHistoryOpen(false); }}
                     >
                       <div className="min-w-0 flex-1">
                         <div className="text-xs text-neutral-800 truncate flex items-center gap-1.5">
@@ -336,7 +507,7 @@ export function AgentPanel({
                           e.stopPropagation();
                           await apiDelete(`/api/agent/sessions/${encodeURIComponent(s.sessionId)}`).catch(() => {});
                           setHistoryItems((prev) => prev.filter((x) => x.sessionId !== s.sessionId));
-                          if (active) reset();
+                          if (active) { clearEditor(); reset(); }
                         }}
                         className="p-1 rounded text-neutral-300 hover:text-red-600 hover:bg-red-50 opacity-60 group-hover:opacity-100 cursor-pointer shrink-0"
                       >
@@ -402,7 +573,7 @@ export function AgentPanel({
                     <button
                       key={q}
                       type="button"
-                      onClick={() => setInput(q)}
+                      onClick={() => applyPlainTextToEditor(q)}
                       className="text-left px-3 py-2 rounded-xl border border-neutral-200 bg-neutral-50/60 hover:bg-neutral-100 text-[11px] text-neutral-700 cursor-pointer"
                     >
                       {q}
@@ -495,41 +666,52 @@ export function AgentPanel({
                 <div key={`err-${a.localId}`} className="mx-3 mt-1.5 text-[11px] text-red-600 break-words">{a.fileName}：{a.errorMsg || '上传失败'}</div>
               ))}
 
-              <textarea
-                ref={inputRef}
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onPaste={(e) => {
-                  const files: File[] = [];
-                  const items = e.clipboardData?.items;
-                  if (items) {
-                    for (let i = 0; i < items.length; i++) {
-                      if (items[i].kind === 'file') {
-                        const f = items[i].getAsFile();
-                        if (f && isImageFile(f)) files.push(f);
-                      }
+              <div className="relative">
+                {isEditorEmpty && (
+                  <div className="pointer-events-none absolute left-3.5 right-3.5 top-3 text-[13px] text-neutral-400 leading-relaxed select-none">
+                    {isStreaming ? '正在生成中，输入追加指令后按 Enter 发送…' : '描述你想做的卡片、页面或调整，可插入元素胶囊…'}
+                  </div>
+                )}
+                <div
+                  ref={inputRef}
+                  contentEditable
+                  suppressContentEditableWarning
+                  role="textbox"
+                  aria-multiline="true"
+                  tabIndex={0}
+                  onInput={() => { syncEditorState(); saveCaretRange(); }}
+                  onKeyUp={saveCaretRange}
+                  onMouseUp={saveCaretRange}
+                  onBlur={saveCaretRange}
+                  onClick={handleEditorClick}
+                  onMouseDown={(e) => { if ((e.target as HTMLElement).closest?.('[data-chip-id]')) e.preventDefault(); }}
+                  onPaste={handleEditorPaste}
+                  onCompositionStart={() => { composingRef.current = true; }}
+                  onCompositionEnd={() => { composingRef.current = false; }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey && !composingRef.current && !e.nativeEvent.isComposing) {
+                      e.preventDefault();
+                      handleSend();
                     }
-                  }
-                  if (files.length) {
-                    e.preventDefault();
-                    addFiles(files);
-                  }
-                }}
-                onCompositionStart={() => { composingRef.current = true; }}
-                onCompositionEnd={() => { composingRef.current = false; }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey && !composingRef.current && !e.nativeEvent.isComposing) {
-                    e.preventDefault();
-                    handleSend();
-                  }
-                }}
-                rows={2}
-                placeholder={isStreaming ? '正在生成中，输入追加指令后按 Enter 发送…' : '描述你想做的卡片、页面或调整…'}
-                data-testid="agent-input"
-                className="w-full px-3.5 pt-3 pb-1.5 text-[13px] bg-transparent outline-none resize-none leading-relaxed block placeholder:text-neutral-400"
-              />
+                  }}
+                  data-testid="agent-input"
+                  className="relative w-full min-h-[64px] max-h-[160px] overflow-y-auto px-3.5 pt-3 pb-1.5 text-[13px] bg-transparent outline-none leading-relaxed break-words whitespace-pre-wrap"
+                />
+              </div>
               <div className="flex items-center justify-between px-2.5 pb-2.5 pt-0.5 gap-2">
                 <div className="flex items-center gap-1 min-w-0">
+                <div className="shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => toggleElementPicker({ fromModal: false, mode: 'card' })}
+                    title="选择卡片加入输入框（点击卡片添加，可多选，Esc 完成）"
+                    aria-label="选择卡片加入输入框"
+                    data-testid="composer-pick-element-btn"
+                    className={`h-8 w-8 rounded-lg flex items-center justify-center cursor-pointer ${pickerActive ? 'bg-blue-50 text-blue-600 ring-1 ring-blue-200' : 'text-neutral-600 hover:bg-neutral-100'}`}
+                  >
+                    <SquareMousePointer size={15} />
+                  </button>
+                </div>
                 <div className="relative shrink-0">
                   <button
                     type="button"
@@ -666,6 +848,32 @@ function isImgAttachment(a: ComposerAttachment): boolean {
   return a.meta ? a.meta.kind === 'image' : isImgHint(a.fileName);
 }
 
+function UserMessageContent({ text }: { text: string }) {
+  const segs = parseUserMessageSegments(text);
+  if (!segs.some((s) => s.type === 'chip')) {
+    return <div className="whitespace-pre-wrap">{text}</div>;
+  }
+  return (
+    <div className="whitespace-pre-wrap break-words leading-relaxed" data-testid="user-msg-segments">
+      {segs.map((seg, i) => {
+        if (seg.type === 'text') return <span key={i}>{seg.text}</span>;
+        return (
+          <span
+            key={`${seg.id}-${i}`}
+            title={seg.detail || seg.label}
+            data-testid="user-msg-chip"
+            className="inline-flex items-center gap-1 mx-1 px-2 py-0.5 rounded-md bg-blue-500/25 border border-blue-400/40 text-blue-100 text-[11px] font-medium align-middle leading-tight whitespace-nowrap"
+          >
+            {seg.kind === 'card' ? <LayoutGrid size={11} className="text-blue-300 shrink-0" /> : <SquareMousePointer size={11} className="text-blue-300 shrink-0" />}
+            <span className="max-w-[200px] truncate">{seg.label}</span>
+            {seg.comment && <span className="h-1.5 w-1.5 rounded-full bg-blue-300 shrink-0" title={seg.comment} />}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
 function ItemView({ item, isLast, isStreaming }: { item: AgentItem; isLast: boolean; isStreaming: boolean }) {
   if (item.role === 'user') {
     const atts = item.attachments || [];
@@ -694,7 +902,7 @@ function ItemView({ item, isLast, isStreaming }: { item: AgentItem; isLast: bool
               ))}
             </div>
           )}
-          {item.text && <div className="whitespace-pre-wrap">{item.text}</div>}
+          {item.text && <UserMessageContent text={item.text} />}
         </div>
       </div>
     );
