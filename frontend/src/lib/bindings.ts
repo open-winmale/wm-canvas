@@ -147,3 +147,36 @@ export function normalizeEnvelopeRefs<T>(env: T): T {
   normalizedEnvelopeCache.set(env as object, next);
   return next as unknown as T;
 }
+
+export function resolveRefreshStaleMs(refreshIntervalSec?: number | null, cacheTtlSec?: number | null): number {
+  if (refreshIntervalSec != null && Number.isFinite(Number(refreshIntervalSec)) && Number(refreshIntervalSec) > 0) {
+    return Number(refreshIntervalSec) * 1000;
+  }
+  if (cacheTtlSec != null && Number.isFinite(Number(cacheTtlSec)) && Number(cacheTtlSec) >= 0) {
+    return Number(cacheTtlSec) * 1000;
+  }
+  return Infinity;
+}
+
+export function resolveRpcStaleMs(cacheTtlSec?: number | null, forceRefresh?: boolean): number {
+  if (forceRefresh) return 0;
+  if (cacheTtlSec != null && Number.isFinite(Number(cacheTtlSec)) && Number(cacheTtlSec) >= 0) {
+    return Number(cacheTtlSec) * 1000;
+  }
+  return 0;
+}
+
+export function stripQueryControlFields(spec: QuerySpec): QuerySpec {
+  const copy: QuerySpec & { forceRefresh?: unknown } = { ...spec };
+  delete copy.cacheTtlSec;
+  delete copy.forceRefresh;
+  return copy;
+}
+
+export function isTargetCardRefresh(
+  detail: { cardId?: string; fromModal?: boolean } | undefined,
+  cardId: string,
+  inModal: boolean,
+): boolean {
+  return !!detail?.cardId && detail.cardId === cardId && !!detail.fromModal === !!inModal;
+}

@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Loader2, RotateCw, X } from 'lucide-react';
 import { apiPost } from '../api/client';
-import { resolveQueryForPlacement } from '../lib/bindings';
+import { isTargetCardRefresh, resolveQueryForPlacement, resolveRpcStaleMs, stripQueryControlFields } from '../lib/bindings';
 import { hashString, makeChannelId, stableStringify } from '../lib/hash';
 import type { CardDef, DataEnvelope, Placement, QuerySpec } from '../types/domain';
 import { usePortData } from './usePortData';
@@ -18,6 +19,7 @@ export interface CardRendererProps {
   onSetContext?: (key: string, value: any) => void;
   onEventLog?: (evt: { name: string; payload: any }) => void;
   suspendUpdates?: boolean;
+  inModal?: boolean;
 }
 
 export const CardRenderer = React.memo(function CardRenderer({
@@ -30,7 +32,9 @@ export const CardRenderer = React.memo(function CardRenderer({
   onSetContext,
   onEventLog,
   suspendUpdates = false,
+  inModal = false,
 }: CardRendererProps) {
+  const queryClient = useQueryClient();
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [iframeEpoch, setIframeEpoch] = useState(0);
   const channelId = useMemo(() => makeChannelId(), [iframeEpoch]);
@@ -81,6 +85,16 @@ export const CardRenderer = React.memo(function CardRenderer({
 
   const refetchAllRef = useRef(refetchAll);
   refetchAllRef.current = refetchAll;
+
+  useEffect(() => {
+    const onRefreshCard = (e: Event) => {
+      const detail = (e as CustomEvent).detail as { cardId?: string; fromModal?: boolean } | undefined;
+      if (!isTargetCardRefresh(detail, card.id, inModal)) return;
+      refetchAllRef.current(true).catch(() => {});
+    };
+    window.addEventListener('wm:refresh-card', onRefreshCard);
+    return () => window.removeEventListener('wm:refresh-card', onRefreshCard);
+  }, [card.id, inModal]);
 
   const handleParamChangeRef = useRef<(key: string, value: any) => void>(() => {});
   handleParamChangeRef.current = (key, value) => {
@@ -247,8 +261,16 @@ export const CardRenderer = React.memo(function CardRenderer({
       }
       if (msg.type === 'query' && msg.requestId) {
         const cur = latestRef.current;
-        const spec = resolveQueryForPlacement(msg.query as QuerySpec, cur.ctxPayload.params, cur.pageContext);
-        apiPost<DataEnvelope>('/api/data/query', { query: spec })
+        const rawQuery = (msg.query || {}) as QuerySpec & { forceRefresh?: boolean };
+        const forceRefresh = !!rawQuery.forceRefresh;
+        const spec = resolveQueryForPlacement(rawQuery, cur.ctxPayload.params, cur.pageContext);
+        const keySpec = stripQueryControlFields(spec);
+        queryClient
+          .fetchQuery<DataEnvelope>({
+            queryKey: ['wm-port-query', keySpec] as const,
+            queryFn: () => apiPost<DataEnvelope>('/api/data/query', { query: keySpec, ...(forceRefresh ? { forceRefresh: true } : {}) }),
+            staleTime: resolveRpcStaleMs(spec.cacheTtlSec, forceRefresh),
+          })
           .then((res) => sendToIframe({ type: 'rpcResult', requestId: msg.requestId, ok: true, result: res }))
           .catch((err) => sendToIframe({ type: 'rpcResult', requestId: msg.requestId, ok: false, error: err.message || '查询失败' }));
       }
@@ -256,7 +278,7 @@ export const CardRenderer = React.memo(function CardRenderer({
 
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [channelId, onEventLog, onSetContext, sendToIframe]);
+  }, [channelId, onEventLog, onSetContext, sendToIframe, queryClient]);
 
   const pendingPushRef = useRef(false);
   useEffect(() => {

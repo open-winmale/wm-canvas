@@ -176,7 +176,7 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 - **拖动卡片**：按住卡片**顶部 `44px` 手柄带**拖动，悬停显示抓手光标；正文区域不触发拖动，方便直接点按钮、看图表或编辑便签。卡片作者也可用 `data-wm-drag-handle` 指定手柄、用 `data-no-drag` 排除区域，或用 `data-wm-drag-height` / `window.WM_DRAG_HEIGHT` 调整手柄高度。
 - **卡片右上角悬停按钮**：鼠标悬停卡片右上角浮现「放大」和「···」两个按钮。
-  - 「···」菜单：复制到其他看板、另存为模板、锁定/解锁位置、恢复默认大小、移除卡片（二次确认）。
+  - 「···」菜单：刷新当前卡片数据（带查询端口的卡片显示，穿透缓存重拉）、复制到其他看板、另存为模板、锁定/解锁位置、恢复默认大小、移除卡片（二次确认）。
   - 「放大」弹窗：顶部有一条细顶栏，左侧显示卡片名称，右侧是「···」菜单与关闭按钮；支持 `Esc`、点击外部背景关闭，打开期间锁定底层页面滚动。
 - **底部悬浮胶囊工具条**（从左到右）：
   - **AI 智能体**：打开/收起当前看板的 AI 对话面板。
@@ -236,7 +236,7 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 | `WmWidget.onResize(cb)` | 订阅尺寸变化回调 `cb(size, ctx)`（注册时立即回调一次，数据更新不触发）。尺寸变化期间还会自动对页面内已创建的 ECharts 实例调用原生 `resize()` |
 | `WmWidget.setParam(key, value)` | 修改本卡参数：本地立即生效并触发 `onData`，同时通知宿主持久化到本卡 `params` |
 | `WmWidget.retryData()` | 请求宿主穿透缓存重新拉取本卡全部查询端口数据 |
-| `WmWidget.query(querySpec)` | 返回 Promise，经宿主代查数据（密钥留在后端，沙箱内不直接发起网络请求） |
+| `WmWidget.query(querySpec)` | 返回 Promise，经宿主代查数据（密钥留在后端，沙箱内不直接发起网络请求）。与端口数据共享同一查询缓存并自动合并并发相同请求；默认 `staleTime` 为 0（只合并在途并发），卡片可通过 `cacheTtlSec` 指定缓存秒数、`forceRefresh: true` 强制拉最新 |
 | `WmWidget.emit(event, payload)` | 向宿主发送事件，可按 `manifest.eventRules` 更新页面上下文 |
 | `WmWidget.onCleanup(fn)` | 注册清理函数（用于清理定时器、ECharts 实例等），卡片重挂载时自动调用 |
 | `WmWidget.reportError(message, stack)` | 主动上报脚本运行错误到宿主 |

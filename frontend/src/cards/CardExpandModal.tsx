@@ -70,6 +70,7 @@ export function CardExpandModal({
         </div>
         <div className="flex-1 min-w-0 min-h-0">
           <CardRenderer
+            inModal
             card={card}
             placement={placement}
             pageContext={pageContext}

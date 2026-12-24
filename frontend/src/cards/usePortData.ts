@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { apiPost } from '../api/client';
-import { computeEffectiveParams, normalizeEnvelopeRefs, resolveQueryForPlacement, staticToEnvelope } from '../lib/bindings';
+import { computeEffectiveParams, normalizeEnvelopeRefs, resolveQueryForPlacement, resolveRefreshStaleMs, staticToEnvelope, stripQueryControlFields } from '../lib/bindings';
 import type { BindingConfig, CardDef, DataEnvelope, QuerySpec } from '../types/domain';
 
 interface PortTask {
@@ -10,6 +10,7 @@ interface PortTask {
   envelope?: DataEnvelope;
   spec?: QuerySpec;
   refreshMs?: number;
+  staleMs?: number;
 }
 
 function sameRecordRefs(a: Record<string, any>, b: Record<string, any>): boolean {
@@ -39,23 +40,28 @@ export function usePortData(
       if (b.type === 'context') return { port, kind: 'static', envelope: staticToEnvelope(pageContext[b.key] ?? null, 'context') };
       if (b.type === 'query') {
         const spec = resolveQueryForPlacement(b.query, ep, pageContext);
-        return { port, kind: 'query', spec, refreshMs: (b.refreshIntervalSec || 0) * 1000 };
+        const refreshMs = (b.refreshIntervalSec || 0) * 1000;
+        const staleMs = resolveRefreshStaleMs(b.refreshIntervalSec, spec.cacheTtlSec);
+        return { port, kind: 'query', spec, refreshMs, staleMs };
       }
       return { port, kind: 'none' };
     });
     return { effectiveParams: ep, tasks: ts };
   }, [card, pageContext]);
 
-  const queryTasks = useMemo(() => tasks.filter((t) => t.kind === 'query'), [tasks]);
+  const queryTasks = useMemo(
+    () => tasks.filter((t): t is PortTask & { kind: 'query'; spec: QuerySpec } => t.kind === 'query'),
+    [tasks],
+  );
 
   const results = useQueries({
     queries: queryTasks.map((t) => {
       const interval: number | false = t.refreshMs && t.refreshMs > 0 ? t.refreshMs : false;
       return {
-        queryKey: ['wm-port-query', t.spec] as const,
+        queryKey: ['wm-port-query', stripQueryControlFields(t.spec)] as const,
         queryFn: ({ signal }: { signal: AbortSignal }) => apiPost<DataEnvelope>('/api/data/query', { query: t.spec }, signal),
         enabled,
-        staleTime: 10_000,
+        staleTime: t.staleMs ?? Infinity,
         refetchInterval: interval,
         refetchIntervalInBackground: false,
         retry: 1,
@@ -106,7 +112,7 @@ export function usePortData(
       await Promise.all(
         queryTasks.map((t) =>
           queryClient.fetchQuery({
-            queryKey: ['wm-port-query', t.spec],
+            queryKey: ['wm-port-query', stripQueryControlFields(t.spec)],
             queryFn: () => apiPost<DataEnvelope>('/api/data/query', { query: t.spec, forceRefresh }),
             staleTime: 0,
           }),

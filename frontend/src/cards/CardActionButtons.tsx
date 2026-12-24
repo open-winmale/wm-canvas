@@ -5,12 +5,14 @@ import {
   Expand,
   Lock,
   MoreHorizontal,
-  RotateCcw,
+  RefreshCw,
+  Scaling,
   Trash2,
   Unlock,
   X,
 } from 'lucide-react';
 import { MenuItem, PopoverMenu } from '../components/PopoverMenu';
+import { useToast } from '../components/Toast';
 import type { CardDef, Placement } from '../types/domain';
 
 interface Props {
@@ -40,6 +42,8 @@ export function CardActionButtons({
   onRemoveRequest,
   onCloseModal,
 }: Props) {
+  const { toast } = useToast();
+  const hasQueryData = Object.values(card.bindings || {}).some((b: any) => b && b.type === 'query');
   const [menuOpen, setMenuOpen] = useState(false);
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
   const moreBtnRef = useRef<HTMLButtonElement>(null);
@@ -120,6 +124,18 @@ export function CardActionButtons({
       )}
 
       <PopoverMenu open={menuOpen} onClose={() => setMenuOpen(false)} anchorRect={anchor} width={212}>
+        {hasQueryData && (
+          <MenuItem onClick={() => {
+            setMenuOpen(false);
+            toast(`正在刷新「${card.name}」数据…`, { type: 'info' });
+            window.dispatchEvent(new CustomEvent('wm:refresh-card', { detail: { cardId: card.id, fromModal: !!isModal } }));
+          }}>
+            <RefreshCw size={14} /> 刷新当前卡片数据
+          </MenuItem>
+        )}
+        {hasQueryData && (onCopyToPage || onSaveAsTemplate) && (
+          <div className="my-1 border-t border-neutral-100" />
+        )}
         {onCopyToPage && (
           <MenuItem onClick={() => { setMenuOpen(false); onCopyToPage(placement.id); }}>
             <Copy size={14} /> 复制到其他看板…
@@ -141,7 +157,7 @@ export function CardActionButtons({
         )}
         {onResetSize && (
           <MenuItem onClick={() => { setMenuOpen(false); onResetSize(placement.id); }}>
-            <RotateCcw size={14} /> 恢复默认大小
+            <Scaling size={14} /> 恢复默认大小
           </MenuItem>
         )}
         {onRemoveRequest && (
