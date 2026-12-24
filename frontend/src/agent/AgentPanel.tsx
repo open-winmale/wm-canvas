@@ -41,7 +41,19 @@ function formatSessionTime(iso: string): string {
   return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-export function AgentPanel({ open, onClose, page }: { open: boolean; onClose: () => void; page: PageAggregate }) {
+export function AgentPanel({
+  open,
+  onClose,
+  page,
+  pendingPrompt,
+  onConsumePendingPrompt,
+}: {
+  open: boolean;
+  onClose: () => void;
+  page: PageAggregate;
+  pendingPrompt?: { text: string; nonce: number } | null;
+  onConsumePendingPrompt?: () => void;
+}) {
   const { openSettings } = useUi();
   const queryClient = useQueryClient();
   const [input, setInput] = useState('');
@@ -53,6 +65,7 @@ export function AgentPanel({ open, onClose, page }: { open: boolean; onClose: ()
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [switchingModel, setSwitchingModel] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const handledPromptNonceRef = useRef<number | null>(null);
 
   const { data: status } = useQuery({
     queryKey: ['agentStatus'],
@@ -125,6 +138,21 @@ export function AgentPanel({ open, onClose, page }: { open: boolean; onClose: ()
     const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 260;
     if (nearBottom) el.scrollTop = el.scrollHeight;
   }, [items, open]);
+
+  useEffect(() => {
+    if (!open || !pendingPrompt) return;
+    if (handledPromptNonceRef.current === pendingPrompt.nonce) return;
+    if (!status) return;
+    handledPromptNonceRef.current = pendingPrompt.nonce;
+    const text = pendingPrompt.text.trim();
+    if (text && ready && !isStreaming && !initializing) {
+      void sendMessage(text);
+    } else if (text) {
+      setInput(text);
+      window.setTimeout(() => inputRef.current?.focus(), 0);
+    }
+    onConsumePendingPrompt?.();
+  }, [pendingPrompt, open, status, ready, isStreaming, initializing, sendMessage, onConsumePendingPrompt]);
 
   if (!open) return null;
 

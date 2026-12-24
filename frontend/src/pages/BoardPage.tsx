@@ -44,6 +44,7 @@ export function BoardPage() {
   const [moreOpen, setMoreOpen] = useState(false);
   const [moreAnchor, setMoreAnchor] = useState<DOMRect | null>(null);
   const [agentOpen, setAgentOpen] = useState(false);
+  const [aiPromptRequest, setAiPromptRequest] = useState<{ text: string; nonce: number } | null>(null);
 
   const [pageContext, setPageContext] = useState<Record<string, any>>({});
   const contextSig = useMemo(() => stableStringify(page?.context || {}), [page?.context]);
@@ -225,7 +226,13 @@ export function BoardPage() {
         <MenuItem onClick={() => { setMoreOpen(false); openSettings(); }}><Settings size={14} /> 设置</MenuItem>
       </PopoverMenu>
 
-      <AgentPanel open={agentOpen} onClose={() => setAgentOpen(false)} page={page} />
+      <AgentPanel
+        open={agentOpen}
+        onClose={() => setAgentOpen(false)}
+        page={page}
+        pendingPrompt={aiPromptRequest}
+        onConsumePendingPrompt={() => setAiPromptRequest(null)}
+      />
 
       <AddCardDrawer
         open={addOpen}
@@ -235,6 +242,11 @@ export function BoardPage() {
         onAdded={() => {
           queryClient.invalidateQueries({ queryKey: ['page', page.id] });
           queryClient.invalidateQueries({ queryKey: ['pages'] });
+        }}
+        onAskAI={(prompt) => {
+          setAddOpen(false);
+          setAgentOpen(true);
+          setAiPromptRequest({ text: prompt, nonce: Date.now() });
         }}
       />
 
