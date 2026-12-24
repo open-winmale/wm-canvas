@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, ArrowUp, CheckCircle2, ChevronDown, ChevronRight, History, Loader2, RotateCcw, Square, Trash2, Wrench, X, XCircle } from 'lucide-react';
+import { AlertTriangle, ArrowUp, CheckCircle2, ChevronDown, ChevronRight, FileText, History, Image as ImageIcon, Loader2, Paperclip, RotateCcw, Square, Trash2, Wrench, X, XCircle } from 'lucide-react';
 import { apiDelete, apiGet, apiPut } from '../api/client';
 import type { AgentPublicSettings } from '../settings/AgentSettingsSection';
 import { useUi } from '../context/UiContext';
@@ -8,6 +8,7 @@ import type { PageAggregate } from '../types/domain';
 import { useAgentSession, type AgentItem } from './useAgentSession';
 import { toolLabel } from './toolLabels';
 import { MarkdownText } from './MarkdownText';
+import { ComposerAttachment, IMAGE_ACCEPT, FILE_ACCEPT, canSubmitComposer, compressImageFile, formatBytes, isImageFile, uploadAttachment } from './attachments';
 
 interface AgentStatus {
   available: boolean;
@@ -65,6 +66,13 @@ export function AgentPanel({
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [switchingModel, setSwitchingModel] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const [attachments, setAttachments] = useState<ComposerAttachment[]>([]);
+  const attachmentsRef = useRef<ComposerAttachment[]>(attachments);
+  attachmentsRef.current = attachments;
+  const [attachMenuOpen, setAttachMenuOpen] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
+  const imageInputRef = useRef<HTMLInputElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const handledPromptNonceRef = useRef<number | null>(null);
 
   const { data: status } = useQuery({
@@ -85,6 +93,11 @@ export function AgentPanel({
     .flatMap((p) => p.models)
     .find((m) => m.id === (agentSettings?.activeModel || status?.activeModel));
   const modelSwitchLabel = `${agentSettings?.activeModel || status?.activeModel || '选择模型'}${activeModelObj?.reasoning ? ' · 思考' : ''}`;
+  const activeModelSpec = (agentSettings?.providers || [])
+    .find((pr) => pr.id === agentSettings?.activeProviderId)?.models
+    ?.find((m) => m.id === agentSettings?.activeModel);
+  const imageCapable = activeModelSpec?.image === true;
+  const canSend = canSubmitComposer(input, attachments, imageCapable);
 
   useEffect(() => {
     const el = inputRef.current;
@@ -140,6 +153,14 @@ export function AgentPanel({
   }, [items, open]);
 
   useEffect(() => {
+    setAttachments((prev) => {
+      prev.forEach((a) => { if (a.localPreviewUrl) URL.revokeObjectURL(a.localPreviewUrl); });
+      return [];
+    });
+    setAttachMenuOpen(false);
+  }, [page.id, sessionId]);
+
+  useEffect(() => {
     if (!open || !pendingPrompt) return;
     if (handledPromptNonceRef.current === pendingPrompt.nonce) return;
     if (!status) return;
@@ -157,14 +178,79 @@ export function AgentPanel({
   if (!open) return null;
 
   const handleSend = async () => {
+    if (!canSubmitComposer(input, attachments, imageCapable)) return;
     const text = input.trim();
-    if (!text) return;
+    const ids = attachments.filter((a) => a.status === 'ready' && a.meta).map((a) => a.meta!.id);
+    const releaseUrls = attachments.map((a) => a.localPreviewUrl).filter(Boolean) as string[];
     setInput('');
-    await sendMessage(text);
+    setAttachments([]);
+    releaseUrls.forEach((u) => URL.revokeObjectURL(u));
+    await sendMessage(text, ids);
   };
 
   const handleStop = async () => {
     await abort();
+  };
+
+  const addFiles = (fileList: FileList | File[]) => {
+    const files = Array.from(fileList || []);
+    if (!files.length) return;
+    let snapshot = [...attachmentsRef.current];
+    const tasks: Array<{ localId: string; file: File; isImg: boolean }> = [];
+
+    for (const file of files) {
+      const img = isImageFile(file);
+      const curImgCount = snapshot.filter((a) => isImgAttachment(a)).length;
+      if (snapshot.length >= 8) {
+        setError('单条消息最多附带 8 个附件');
+        break;
+      }
+      if (img && curImgCount >= 4) {
+        setError('单条消息最多附带 4 张图片');
+        continue;
+      }
+      if (!img && file.size > 10 * 1024 * 1024) {
+        setError(`文件「${file.name}」超过 10MB 上限`);
+        continue;
+      }
+      if (img && file.size > 20 * 1024 * 1024) {
+        setError(`图片「${file.name}」超过 20MB 上限`);
+        continue;
+      }
+      const localId = `catt-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+      const ph: ComposerAttachment = {
+        localId,
+        status: 'uploading',
+        fileName: file.name || (img ? '粘贴图片.png' : '文件'),
+        size: file.size,
+        localPreviewUrl: img ? URL.createObjectURL(file) : undefined,
+      };
+      snapshot.push(ph);
+      tasks.push({ localId, file, isImg: img });
+    }
+    setAttachments(snapshot);
+
+    for (const t of tasks) {
+      void (async () => {
+        try {
+          const toUpload = t.isImg ? await compressImageFile(t.file, 1568) : t.file;
+          const meta = await uploadAttachment(toUpload);
+          setAttachments((prev) => prev.map((a) => {
+            if (a.localId !== t.localId) return a;
+            if (a.localPreviewUrl) URL.revokeObjectURL(a.localPreviewUrl);
+            return { ...a, status: 'ready', meta, localPreviewUrl: undefined, size: meta.size };
+          }));
+        } catch (err: any) {
+          setAttachments((prev) => prev.map((a) => (a.localId === t.localId ? { ...a, status: 'error', errorMsg: err?.message || '上传失败' } : a)));
+        }
+      })();
+    }
+  };
+
+  const removeAttachment = (localId: string) => {
+    const target = attachmentsRef.current.find((a) => a.localId === localId);
+    if (target?.localPreviewUrl) URL.revokeObjectURL(target.localPreviewUrl);
+    setAttachments((prev) => prev.filter((a) => a.localId !== localId));
   };
 
   return (
@@ -349,11 +435,86 @@ export function AgentPanel({
           </div>
 
           <div className="px-3 pb-3 pt-2 bg-white">
-            <div className="rounded-2xl border border-neutral-200 bg-white transition-shadow focus-within:border-neutral-400 focus-within:ring-2 focus-within:ring-neutral-100" data-testid="agent-composer-box">
+            <div
+              className={`rounded-2xl border border-neutral-200 bg-white transition-shadow focus-within:border-neutral-400 focus-within:ring-2 focus-within:ring-neutral-100 ${dragOver ? 'ring-2 ring-neutral-300 border-neutral-400' : ''}`}
+              data-testid="agent-composer-box"
+              onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+              onDragLeave={(e) => { if (e.currentTarget === e.target) setDragOver(false); }}
+              onDrop={(e) => { e.preventDefault(); setDragOver(false); if (e.dataTransfer?.files?.length) addFiles(e.dataTransfer.files); }}
+            >
+              <input ref={imageInputRef} type="file" accept={IMAGE_ACCEPT} multiple data-testid="composer-image-input" className="hidden" onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ''; }} />
+              <input ref={fileInputRef} type="file" accept={FILE_ACCEPT} multiple data-testid="composer-file-input" className="hidden" onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ''; }} />
+
+              {dragOver && (
+                <div className="mx-3 mt-2.5 rounded-lg bg-neutral-50 border border-dashed border-neutral-300 px-3 py-1.5 text-center text-[11px] text-neutral-600">松开鼠标添加图片或文件到当前消息</div>
+              )}
+
+              {attachments.length > 0 && (
+                <div className="px-3 pt-2.5 flex flex-wrap gap-2" data-testid="composer-attachments">
+                  {attachments.map((item) => {
+                    const isImg = isImgAttachment(item);
+                    if (isImg) {
+                      return (
+                        <div key={item.localId} className={`relative h-16 w-16 rounded-lg overflow-hidden border bg-neutral-100 ${item.status === 'error' ? 'border-red-300' : 'border-neutral-200'}`} title={item.errorMsg || item.fileName}>
+                          {(item.localPreviewUrl || item.meta?.url) && (
+                            <img src={item.localPreviewUrl || item.meta!.url} alt={item.fileName} className="h-full w-full object-cover" />
+                          )}
+                          {item.status === 'uploading' && (
+                            <div className="absolute inset-0 bg-black/35 flex items-center justify-center text-white"><Loader2 size={16} className="animate-spin" /></div>
+                          )}
+                          {item.status === 'error' && (
+                            <div className="absolute inset-x-0 bottom-0 bg-red-600/90 text-white text-[10px] text-center py-0.5">失败</div>
+                          )}
+                          <button type="button" onClick={() => removeAttachment(item.localId)} aria-label="移除该图片" className="absolute right-0.5 top-0.5 h-4 w-4 rounded-full bg-black/60 text-white flex items-center justify-center hover:bg-black/80 cursor-pointer"><X size={11} /></button>
+                        </div>
+                      );
+                    }
+                    return (
+                      <div key={item.localId} className={`flex items-center gap-1.5 pl-2 pr-1 py-1.5 rounded-lg border text-[11px] max-w-[230px] ${item.status === 'error' ? 'border-red-300 bg-red-50 text-red-700' : 'border-neutral-200 bg-neutral-50 text-neutral-700'}`} title={item.errorMsg || item.fileName}>
+                        <FileText size={13} className="shrink-0 text-neutral-500" />
+                        <span className="truncate">{item.fileName}</span>
+                        <span className="text-neutral-400 shrink-0">{item.status === 'uploading' ? '…' : formatBytes(item.meta?.size ?? item.size)}</span>
+                        <button type="button" onClick={() => removeAttachment(item.localId)} aria-label="移除该文件" className="p-0.5 rounded hover:bg-black/5 text-neutral-400 hover:text-neutral-700 cursor-pointer"><X size={12} /></button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {attachments.some((a) => isImgAttachment(a)) && !imageCapable && (
+                <div className="mx-3 mt-2 rounded-lg bg-amber-50 border border-amber-200 px-2.5 py-2 text-[11px] text-amber-800 flex items-center justify-between gap-2 flex-wrap" data-testid="composer-image-warning">
+                  <span>当前模型未开启图片输入能力，图片无法发送给模型。</span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button type="button" onClick={() => openSettings('agent')} className="px-2 py-0.5 rounded bg-white border border-amber-300 hover:bg-amber-100 text-amber-900 cursor-pointer">去设置开启</button>
+                    <button type="button" onClick={() => { setAttachments((prev) => { prev.filter((a) => isImgAttachment(a)).forEach((a) => { if (a.localPreviewUrl) URL.revokeObjectURL(a.localPreviewUrl); }); return prev.filter((a) => !isImgAttachment(a)); }); }} className="px-2 py-0.5 rounded text-amber-800 hover:bg-amber-100 cursor-pointer">移除图片</button>
+                  </div>
+                </div>
+              )}
+
+              {attachments.filter((a) => a.status === 'error').map((a) => (
+                <div key={`err-${a.localId}`} className="mx-3 mt-1.5 text-[11px] text-red-600 break-words">{a.fileName}：{a.errorMsg || '上传失败'}</div>
+              ))}
+
               <textarea
                 ref={inputRef}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
+                onPaste={(e) => {
+                  const files: File[] = [];
+                  const items = e.clipboardData?.items;
+                  if (items) {
+                    for (let i = 0; i < items.length; i++) {
+                      if (items[i].kind === 'file') {
+                        const f = items[i].getAsFile();
+                        if (f && isImageFile(f)) files.push(f);
+                      }
+                    }
+                  }
+                  if (files.length) {
+                    e.preventDefault();
+                    addFiles(files);
+                  }
+                }}
                 onCompositionStart={() => { composingRef.current = true; }}
                 onCompositionEnd={() => { composingRef.current = false; }}
                 onKeyDown={(e) => {
@@ -368,6 +529,32 @@ export function AgentPanel({
                 className="w-full px-3.5 pt-3 pb-1.5 text-[13px] bg-transparent outline-none resize-none leading-relaxed block placeholder:text-neutral-400"
               />
               <div className="flex items-center justify-between px-2.5 pb-2.5 pt-0.5 gap-2">
+                <div className="flex items-center gap-1 min-w-0">
+                <div className="relative shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setAttachMenuOpen((v) => !v)}
+                    title="上传图片或文件"
+                    aria-label="上传图片或文件"
+                    data-testid="composer-attach-btn"
+                    className={`h-8 w-8 rounded-lg flex items-center justify-center cursor-pointer ${attachMenuOpen ? 'bg-neutral-100 text-neutral-900' : 'text-neutral-600 hover:bg-neutral-100'}`}
+                  >
+                    <Paperclip size={15} />
+                  </button>
+                  {attachMenuOpen && (
+                    <>
+                      <div className="fixed inset-0 z-30" onClick={() => setAttachMenuOpen(false)} />
+                      <div className="absolute bottom-full left-0 mb-1.5 w-40 rounded-xl bg-white shadow-xl border border-neutral-200 p-1 z-40" data-testid="composer-attach-menu">
+                        <button type="button" onClick={() => { setAttachMenuOpen(false); imageInputRef.current?.click(); }} className="w-full text-left px-2.5 py-2 rounded-lg text-xs text-neutral-700 hover:bg-neutral-100 flex items-center gap-2 cursor-pointer">
+                          <ImageIcon size={14} className="text-neutral-500" /> 上传图片
+                        </button>
+                        <button type="button" onClick={() => { setAttachMenuOpen(false); fileInputRef.current?.click(); }} className="w-full text-left px-2.5 py-2 rounded-lg text-xs text-neutral-700 hover:bg-neutral-100 flex items-center gap-2 cursor-pointer">
+                          <FileText size={14} className="text-neutral-500" /> 上传文件
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
                 <div className="relative min-w-0">
                   <button
                     type="button"
@@ -377,6 +564,7 @@ export function AgentPanel({
                     className="max-w-full px-2 py-1 rounded-lg text-xs text-neutral-700 hover:bg-neutral-100 flex items-center gap-1 cursor-pointer"
                   >
                     <span className="truncate font-mono text-[11px]">{modelSwitchLabel}</span>
+                    {imageCapable && <ImageIcon size={12} className="text-neutral-500 shrink-0" aria-label="支持图片输入" />}
                     <ChevronDown size={12} className="text-neutral-400 shrink-0" />
                   </button>
                   {modelMenuOpen && (
@@ -410,7 +598,7 @@ export function AgentPanel({
                                 }`}
                               >
                                 <span className="font-mono truncate">{m.id}</span>
-                                <span className="text-[10px] text-neutral-400 shrink-0">{p.name}{m.reasoning ? ' · 思考' : ''}</span>
+                                <span className="text-[10px] text-neutral-400 shrink-0">{p.name}{m.reasoning ? ' · 思考' : ''}{m.image ? ' · 图片' : ''}</span>
                               </button>
                             );
                           }),
@@ -422,6 +610,7 @@ export function AgentPanel({
                     </>
                   )}
                 </div>
+                </div>
 
                 <div className="flex items-center gap-1.5 shrink-0">
                   {isStreaming ? (
@@ -429,7 +618,7 @@ export function AgentPanel({
                       <button
                         type="button"
                         onClick={handleSend}
-                        disabled={!input.trim()}
+                        disabled={!canSend}
                         title="追加引导指令（也可直接按 Enter）"
                         className="px-2 py-1 rounded-lg text-[11px] text-neutral-600 hover:bg-neutral-100 disabled:opacity-40 cursor-pointer"
                       >
@@ -449,7 +638,7 @@ export function AgentPanel({
                   ) : (
                     <button
                       type="button"
-                      disabled={!input.trim()}
+                      disabled={!canSend}
                       onClick={handleSend}
                       title="发送（Enter）"
                       aria-label="发送消息"
@@ -469,12 +658,43 @@ export function AgentPanel({
   );
 }
 
+function isImgHint(name: string): boolean {
+  return /\.(png|jpe?g|webp)$/i.test(name || '');
+}
+
+function isImgAttachment(a: ComposerAttachment): boolean {
+  return a.meta ? a.meta.kind === 'image' : isImgHint(a.fileName);
+}
+
 function ItemView({ item, isLast, isStreaming }: { item: AgentItem; isLast: boolean; isStreaming: boolean }) {
   if (item.role === 'user') {
+    const atts = item.attachments || [];
+    const images = atts.filter((a) => a.kind === 'image');
+    const files = atts.filter((a) => a.kind !== 'image');
     return (
       <div className="flex justify-end">
-        <div className="max-w-[86%] rounded-2xl rounded-br-md bg-neutral-900 text-white px-3.5 py-2 text-xs whitespace-pre-wrap break-words leading-relaxed">
-          {item.text}
+        <div className="max-w-[86%] rounded-2xl rounded-br-md bg-neutral-900 text-white px-3.5 py-2 text-xs break-words leading-relaxed space-y-2">
+          {images.length > 0 && (
+            <div className="grid grid-cols-2 gap-1.5">
+              {images.map((a) => (
+                <a key={a.id} href={a.url} target="_blank" rel="noopener noreferrer" className="block">
+                  <img src={a.url} alt={a.name} loading="lazy" className="w-full max-h-44 object-cover rounded-lg bg-white/5 hover:opacity-90 transition-opacity" />
+                </a>
+              ))}
+            </div>
+          )}
+          {files.length > 0 && (
+            <div className="space-y-1">
+              {files.map((a) => (
+                <a key={a.id} href={a.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 rounded-lg bg-white/10 px-2 py-1.5 hover:bg-white/15 text-[11px]">
+                  <FileText size={13} className="shrink-0 opacity-80" />
+                  <span className="truncate max-w-[220px]">{a.name}</span>
+                  <span className="text-white/50 shrink-0">{formatBytes(a.size)}</span>
+                </a>
+              ))}
+            </div>
+          )}
+          {item.text && <div className="whitespace-pre-wrap">{item.text}</div>}
         </div>
       </div>
     );

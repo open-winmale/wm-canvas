@@ -447,4 +447,27 @@ export default function (pi: ExtensionAPI) {
       return okResult({ ok: true, templateId: tpl.id, name: tpl.name });
     },
   });
+
+  pi.registerTool({
+    name: "read_attachment",
+    label: "读取上传文件内容",
+    promptSnippet: "按附件 ID 分段读取用户上传的文本/CSV/Excel/PDF 提取文本",
+    description: "读取用户消息附件块中 attachmentId 对应的完整提取文本或后续分段。用于预览之后继续读取大文件内容；图片附件请直接视觉查看，不要调用此工具。",
+    parameters: Type.Object({
+      attachmentId: Type.String({ description: "消息附件 <attachment id=\"...\"> 中的 id 值" }),
+      offset: Type.Optional(Type.Integer({ minimum: 0, description: "起始字符偏移，默认 0" })),
+      limit: Type.Optional(Type.Integer({ minimum: 200, maximum: 20000, description: "本次读取字符数，默认 6000，最大 20000" })),
+    }),
+    async execute(_id, params, signal) {
+      const offset = Math.max(0, Math.floor(params.offset ?? 0));
+      const limit = Math.max(200, Math.min(20000, Math.floor(params.limit ?? 6000)));
+      const data = await callApi(
+        `/api/agent/attachments/${encodeURIComponent(params.attachmentId)}/text?offset=${offset}&limit=${limit}`,
+        "GET",
+        undefined,
+        signal,
+      );
+      return okResult(data, Math.min(28000, limit + 2000));
+    },
+  });
 }

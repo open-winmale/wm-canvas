@@ -146,6 +146,7 @@ def write_models_json(db: Session) -> None:
                 "contextWindow": int(m.get("contextWindow") or DEFAULT_CONTEXT_WINDOW),
                 "maxTokens": int(m.get("maxTokens") or DEFAULT_MAX_TOKENS),
                 "reasoning": bool(m.get("reasoning", False)),
+                "input": ["text", "image"] if m.get("image") else ["text"],
             }
             if m.get("name"):
                 entry["name"] = m["name"]

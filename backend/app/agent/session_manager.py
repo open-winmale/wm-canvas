@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import os
 import time
@@ -10,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select
+from starlette.concurrency import run_in_threadpool
 
 from app.agent.pi_runtime import (
     ROOT_DIR,
@@ -17,8 +19,9 @@ from app.agent.pi_runtime import (
     build_pi_process_env,
     get_agent_log_dir,
 )
-from app.db.models import AgentChatSession, utc_now_iso
+from app.db.models import AgentAttachment, AgentChatSession, utc_now_iso
 from app.db.session import SessionLocal
+from app.services import attachment_service
 from app.services.agent_config import (
     get_active_model_ref,
     provider_key_env_map,
@@ -143,12 +146,16 @@ class PiSession:
         except Exception:
             pass
 
-    def _append_user_item(self, text: str) -> None:
-        item = {"id": f"u-{uuid.uuid4().hex[:10]}", "role": "user", "text": text}
+    def _append_user_item(self, text: str, attachments_meta: list[dict[str, Any]] | None = None) -> None:
+        item: dict[str, Any] = {"id": f"u-{uuid.uuid4().hex[:10]}", "role": "user", "text": text}
+        if attachments_meta:
+            item["attachments"] = attachments_meta
         self.items.append(item)
-        if (not self.title or self.title == "新对话") and text.strip():
-            clean = " ".join(text.strip().split())
-            self.title = clean[:34] + ("…" if len(clean) > 34 else "")
+        if not self.title or self.title == "新对话":
+            title_src = text.strip() or (attachments_meta[0]["name"] if attachments_meta else "")
+            if title_src:
+                clean = " ".join(title_src.split())
+                self.title = clean[:34] + ("…" if len(clean) > 34 else "")
         self.last_used_at = time.time()
         self.persist(touch=True)
         self._emit({"type": "item_upsert", "item": item})
@@ -480,10 +487,59 @@ class PiSession:
     async def start_initial(self) -> None:
         await self.ensure_started()
 
-    async def send_message(self, text: str) -> str:
-        text = text.strip()
-        if not text:
-            raise ValueError("消息不能为空")
+    def _prepare_attachment_payload(self, attachment_ids: list[str]) -> tuple[list[dict[str, Any]], str, list[dict[str, Any]]]:
+        db = self.manager.db_session_factory()
+        try:
+            rows = list(db.scalars(select(AgentAttachment).where(AgentAttachment.id.in_(attachment_ids))).all())
+            by_id = {r.id: r for r in rows}
+            ordered: list[AgentAttachment] = []
+            for aid in attachment_ids:
+                row = by_id.get(aid)
+                if row is None:
+                    raise ValueError("部分附件不存在或已过期，请重新上传")
+                ordered.append(row)
+
+            has_image = any(r.kind == "image" for r in ordered)
+            if has_image:
+                ref = get_active_model_ref(db)
+                model_obj = (ref or {}).get("model") or {}
+                if not model_obj.get("image"):
+                    raise ValueError("当前模型未开启图片输入能力，请在设置中为该模型勾选「图片」或切换模型")
+
+            images: list[dict[str, Any]] = []
+            file_rows: list[AgentAttachment] = []
+            for r in ordered:
+                if r.kind == "image":
+                    raw = attachment_service.resolve_stored_path(r).read_bytes()
+                    images.append({
+                        "type": "image",
+                        "data": base64.b64encode(raw).decode("ascii"),
+                        "mimeType": r.mime_type,
+                    })
+                else:
+                    file_rows.append(r)
+            file_ctx = attachment_service.build_prompt_context(file_rows) if file_rows else ""
+            return images, file_ctx, [attachment_service.attachment_to_meta(r) for r in ordered]
+        finally:
+            db.close()
+
+    async def send_message(self, text: str, attachment_ids: list[str] | None = None) -> str:
+        text = (text or "").strip()
+        attachment_ids = list(attachment_ids or [])
+        if not text and not attachment_ids:
+            raise ValueError("消息与附件不能同时为空")
+        if len(attachment_ids) > 8:
+            raise ValueError("单条消息附件不能超过 8 个")
+
+        images: list[dict[str, Any]] = []
+        file_ctx = ""
+        attachments_meta: list[dict[str, Any]] = []
+        if attachment_ids:
+            images, file_ctx, attachments_meta = await run_in_threadpool(self._prepare_attachment_payload, attachment_ids)
+
+        rpc_text = text or "请查看并分析我上传的附件。"
+        rpc_message = rpc_text + ("\n\n" + file_ctx if file_ctx else "")
+
         async with self._lock:
             needs_relaunch = (
                 self.proc is None
@@ -494,13 +550,14 @@ class PiSession:
             if needs_relaunch:
                 await self.recycle_process()
                 await self.ensure_started()
+            cmd: dict[str, Any] = {"type": "prompt", "message": rpc_message}
+            if images:
+                cmd["images"] = images
             if self.is_streaming:
-                await self._send_rpc({"type": "prompt", "message": text, "streamingBehavior": "steer"}, timeout=20.0)
-                self._append_user_item(text)
-                return "steer"
-            await self._send_rpc({"type": "prompt", "message": text}, timeout=20.0)
-            self._append_user_item(text)
-            return "started"
+                cmd["streamingBehavior"] = "steer"
+            await self._send_rpc(cmd, timeout=30.0)
+            self._append_user_item(text, attachments_meta)
+            return "steer" if "streamingBehavior" in cmd else "started"
 
     async def abort(self) -> None:
         async with self._lock:

@@ -30,6 +30,17 @@ class NoSignalServer(uvicorn.Server):
 async def lifespan(_app: FastAPI):
     init_db()
     seed_initial_data()
+    try:
+        from app.db.session import SessionLocal
+        from app.services.attachment_service import cleanup_orphan_attachments
+
+        db = SessionLocal()
+        try:
+            cleanup_orphan_attachments(db)
+        finally:
+            db.close()
+    except Exception:
+        pass
 
     sandbox_app = create_sandbox_app()
     config = uvicorn.Config(

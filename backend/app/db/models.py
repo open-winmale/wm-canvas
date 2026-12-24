@@ -105,6 +105,22 @@ class AgentProvider(Base, TimestampMixin):
     secret_encrypted: Mapped[str] = mapped_column(Text, default="")
 
 
+class AgentAttachment(Base, TimestampMixin):
+    __tablename__ = "agent_attachments"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    filename: Mapped[str] = mapped_column(String(300), default="")
+    stored_name: Mapped[str] = mapped_column(String(80), nullable=False)
+    text_name: Mapped[str] = mapped_column(String(80), default="")
+    mime_type: Mapped[str] = mapped_column(String(100), default="application/octet-stream")
+    kind: Mapped[str] = mapped_column(String(16), default="file")
+    size: Mapped[int] = mapped_column(Integer, default=0)
+    preview_text: Mapped[str] = mapped_column(Text, default="")
+    total_chars: Mapped[int] = mapped_column(Integer, default=0)
+    summary_info: Mapped[str] = mapped_column(String(500), default="")
+    truncated: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
 class DataSource(Base, TimestampMixin):
     __tablename__ = "data_sources"
 

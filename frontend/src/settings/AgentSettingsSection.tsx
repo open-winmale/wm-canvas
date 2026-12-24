@@ -14,6 +14,7 @@ export interface AgentModelItem {
   contextWindow: number;
   maxTokens: number;
   reasoning?: boolean;
+  image?: boolean;
 }
 
 export interface AgentProviderItem {
@@ -413,6 +414,7 @@ interface ModelRowDraft {
   contextWindow: string;
   maxTokens: string;
   reasoning: boolean;
+  image: boolean;
 }
 
 function ProviderFormModal({
@@ -470,6 +472,7 @@ function ProviderFormModal({
           contextWindow: String(m.contextWindow || defaultContextWindow),
           maxTokens: String(m.maxTokens || defaultMaxTokens),
           reasoning: !!m.reasoning,
+          image: !!m.image,
         })),
       );
       setActivate(false);
@@ -478,7 +481,7 @@ function ProviderFormModal({
       setApi('openai-completions');
       setBaseUrl('');
       setCompatText('');
-      setModels([{ id: '', contextWindow: String(defaultContextWindow), maxTokens: String(defaultMaxTokens), reasoning: false }]);
+      setModels([{ id: '', contextWindow: String(defaultContextWindow), maxTokens: String(defaultMaxTokens), reasoning: false, image: false }]);
       setActivate(true);
     }
   }, [open, editing, defaultContextWindow, defaultMaxTokens]);
@@ -494,7 +497,7 @@ function ProviderFormModal({
       setModels((prev) => {
         if (prev.length === 1 && !prev[0].id) return [{ ...prev[0], id: p.modelId }];
         if (prev.some((m) => m.id === p.modelId)) return prev;
-        return [...prev, { id: p.modelId, contextWindow: String(defaultContextWindow), maxTokens: String(defaultMaxTokens), reasoning: false }];
+        return [...prev, { id: p.modelId, contextWindow: String(defaultContextWindow), maxTokens: String(defaultMaxTokens), reasoning: false, image: false }];
       });
     }
   };
@@ -513,7 +516,7 @@ function ProviderFormModal({
       const mt = parseTokenCount(r.maxTokens);
       if (!cw || cw < 1024) return { ok: false, error: `模型 ${r.id} 的上下文窗口不合法（如 1000000 或 1M）` };
       if (!mt || mt < 256) return { ok: false, error: `模型 ${r.id} 的最大输出不合法（如 128000 或 128k）` };
-      cleanModels.push({ id: r.id.trim(), contextWindow: cw, maxTokens: mt, reasoning: r.reasoning });
+      cleanModels.push({ id: r.id.trim(), contextWindow: cw, maxTokens: mt, reasoning: r.reasoning, image: r.image });
     }
     return { ok: true, models: cleanModels };
   };
@@ -699,7 +702,7 @@ function ProviderFormModal({
               </button>
               <button
                 type="button"
-                onClick={() => setModels((prev) => [...prev, { id: '', contextWindow: String(defaultContextWindow), maxTokens: String(defaultMaxTokens), reasoning: false }])}
+                onClick={() => setModels((prev) => [...prev, { id: '', contextWindow: String(defaultContextWindow), maxTokens: String(defaultMaxTokens), reasoning: false, image: false }])}
                 data-testid="agent-add-model-row"
                 className="px-2.5 py-1 rounded-lg border border-neutral-200 text-[11px] hover:bg-neutral-50 flex items-center gap-1 cursor-pointer"
               >
@@ -718,7 +721,7 @@ function ProviderFormModal({
                     if (models.some((m) => m.id === id)) return;
                     const targetIdx = models.findIndex((m) => !m.id.trim());
                     if (targetIdx >= 0) updateRow(targetIdx, { id });
-                    else setModels((prev) => [...prev, { id, contextWindow: String(defaultContextWindow), maxTokens: String(defaultMaxTokens), reasoning: false }]);
+                    else setModels((prev) => [...prev, { id, contextWindow: String(defaultContextWindow), maxTokens: String(defaultMaxTokens), reasoning: false, image: false }]);
                   }}
                   className="px-2 py-0.5 rounded bg-white border border-neutral-200 text-[11px] font-mono hover:border-neutral-500 cursor-pointer"
                   title="点击加入模型列表"
@@ -755,10 +758,16 @@ function ProviderFormModal({
                   data-testid={`agent-model-max-${idx}`}
                   className="col-span-2 px-2 py-1.5 rounded-lg border border-neutral-200 text-xs font-mono outline-none focus:border-neutral-500"
                 />
-                <label className="col-span-2 flex items-center gap-1 text-[11px] text-neutral-600 cursor-pointer">
-                  <input type="checkbox" checked={m.reasoning} onChange={(e) => updateRow(idx, { reasoning: e.target.checked })} />
-                  推理
-                </label>
+                <div className="col-span-2 flex items-center gap-2.5 text-[11px] text-neutral-600">
+                  <label className="flex items-center gap-1 cursor-pointer">
+                    <input type="checkbox" checked={m.reasoning} onChange={(e) => updateRow(idx, { reasoning: e.target.checked })} />
+                    推理
+                  </label>
+                  <label className="flex items-center gap-1 cursor-pointer" title="支持图片/视觉输入（会写入 Pi 模型 input 配置）">
+                    <input type="checkbox" data-testid={`agent-model-image-${idx}`} checked={m.image} onChange={(e) => updateRow(idx, { image: e.target.checked })} />
+                    图片
+                  </label>
+                </div>
                 <button
                   type="button"
                   disabled={models.length <= 1}
@@ -770,7 +779,7 @@ function ProviderFormModal({
                 </button>
               </div>
             ))}
-            <div className="text-[10px] text-neutral-400">列依次是：模型 ID · 上下文窗口 · 最大输出 · 是否推理模型</div>
+            <div className="text-[10px] text-neutral-400">列依次是：模型 ID · 上下文窗口 · 最大输出 · 推理 · 图片输入</div>
           </div>
         </div>
 

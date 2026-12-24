@@ -96,7 +96,15 @@ rl.on("line", (line) => {
   } catch {
     return;
   }
-  trace({ event: "cmd", type: cmd.type, id: cmd.id, message: cmd.message, streamingBehavior: cmd.streamingBehavior });
+  trace({
+    event: "cmd",
+    type: cmd.type,
+    id: cmd.id,
+    message: cmd.message,
+    streamingBehavior: cmd.streamingBehavior,
+    imagesCount: Array.isArray(cmd.images) ? cmd.images.length : 0,
+    images: Array.isArray(cmd.images) ? cmd.images.map((im) => ({ mimeType: im.mimeType, data: im.data })) : [],
+  });
 
   switch (cmd.type) {
     case "get_state":

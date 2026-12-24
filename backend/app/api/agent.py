@@ -3,14 +3,18 @@ from __future__ import annotations
 import asyncio
 import json
 
-from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
+from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.agent.session_manager import get_session_manager
+from app.db.models import AgentAttachment
 from app.db.session import get_db
 from app.schemas.domain import AgentMessageCreate, AgentSessionCreate
+from app.services import attachment_service
 from app.services.agent_config import get_active_model_ref, get_public_settings
+from app.services.datasources.base import DataQueryError
 
 router = APIRouter(prefix="/api/agent", tags=["agent"])
 
@@ -74,7 +78,11 @@ def get_session(session_id: str):
 async def post_message(session_id: str, payload: AgentMessageCreate):
     s = _get_session_or_404(session_id)
     try:
-        mode = await s.send_message(payload.message)
+        mode = await s.send_message(payload.message, payload.attachmentIds)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail={"code": "AGENT_ATTACHMENT_INVALID", "message": str(exc)}) from exc
+    except DataQueryError as exc:
+        raise HTTPException(status_code=exc.status_code, detail={"code": exc.code, "message": exc.message, "hint": exc.hint}) from exc
     except RuntimeError as exc:
         msg = str(exc)
         status = 400 if "尚未启用 AI 模型" in msg else 502
@@ -153,3 +161,66 @@ async def session_events(session_id: str, request: Request):
             "X-Accel-Buffering": "no",
         },
     )
+
+
+def _attachment_meta_dict(row: AgentAttachment) -> dict:
+    d = attachment_service.attachment_to_meta(row)
+    d["summaryInfo"] = row.summary_info
+    return d
+
+
+@router.post("/attachments")
+async def upload_attachment(file: UploadFile = File(...), db: Session = Depends(get_db)):
+    raw = await file.read(attachment_service.MAX_IMAGE_BYTES + 1)
+    if len(raw) > attachment_service.MAX_IMAGE_BYTES:
+        raise HTTPException(status_code=413, detail={"code": "file_too_large", "message": "文件超过 20MB 上传上限"})
+    try:
+        row = await run_in_threadpool(attachment_service.save_upload, db, file.filename, raw)
+    except DataQueryError as exc:
+        raise HTTPException(status_code=exc.status_code, detail={"code": exc.code, "message": exc.message, "hint": exc.hint}) from exc
+    return _attachment_meta_dict(row)
+
+
+def _get_attachment_or_404(db: Session, attachment_id: str) -> AgentAttachment:
+    row = db.get(AgentAttachment, attachment_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail={"code": "ATTACHMENT_NOT_FOUND", "message": "附件不存在或已删除"})
+    return row
+
+
+@router.get("/attachments/{attachment_id}")
+def get_attachment_file(attachment_id: str, db: Session = Depends(get_db)):
+    row = _get_attachment_or_404(db, attachment_id)
+    try:
+        path = attachment_service.resolve_stored_path(row)
+    except DataQueryError as exc:
+        raise HTTPException(status_code=exc.status_code, detail={"code": exc.code, "message": exc.message}) from exc
+    if row.kind == "image":
+        return FileResponse(
+            path,
+            media_type=row.mime_type,
+            headers={"Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"},
+        )
+    return FileResponse(
+        path,
+        media_type="application/octet-stream",
+        filename=row.filename,
+        headers={"X-Content-Type-Options": "nosniff"},
+    )
+
+
+@router.get("/attachments/{attachment_id}/text")
+async def get_attachment_text(
+    attachment_id: str,
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=attachment_service.DEFAULT_SLICE_LIMIT, ge=1),
+    db: Session = Depends(get_db),
+):
+    row = _get_attachment_or_404(db, attachment_id)
+    if row.kind == "image":
+        raise HTTPException(status_code=400, detail={"code": "ATTACHMENT_IS_IMAGE", "message": "图片附件通过视觉输入直接查看，不支持文本切片"})
+    res = await run_in_threadpool(attachment_service.read_text_slice, row, offset, limit)
+    res["id"] = row.id
+    res["name"] = row.filename
+    res["summaryInfo"] = row.summary_info
+    return res

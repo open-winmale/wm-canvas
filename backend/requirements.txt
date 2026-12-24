@@ -13,3 +13,6 @@ httpx>=0.28
 pandas>=2.2
 pytest>=8.3
 pytest-asyncio>=0.25
+python-multipart>=0.0.9
+pypdf>=5.0
+openpyxl>=3.1

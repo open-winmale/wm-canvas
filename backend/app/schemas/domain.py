@@ -183,6 +183,7 @@ class AgentModelSpec(APIModel):
     contextWindow: int = Field(default=1000000, ge=1024, le=10_000_000)
     maxTokens: int = Field(default=128000, ge=256, le=2_000_000)
     reasoning: bool = False
+    image: bool = False
     api: AgentApiType | None = None
 
     @model_validator(mode="after")
@@ -266,4 +267,11 @@ class AgentSessionCreate(APIModel):
 
 
 class AgentMessageCreate(APIModel):
-    message: str = Field(min_length=1, max_length=32000)
+    message: str = Field(default="", max_length=32000)
+    attachmentIds: list[str] = Field(default_factory=list, max_length=8)
+
+    @model_validator(mode="after")
+    def check_not_empty(self):
+        if not self.message.strip() and not self.attachmentIds:
+            raise ValueError("消息与附件不能同时为空")
+        return self

@@ -209,6 +209,7 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 - 支持自定义添加多个供应商，协议包括 `openai-completions`、`openai-responses`、`anthropic-messages`、`google-generative-ai`（内置常见服务商模板，含 DeepSeek、OpenAI、Kimi、Anthropic 等兼容端点）。
 - 支持拉取模型列表（调用 `/models`）、测试连接（报错文本自动脱敏）、一键应用当前使用的供应商与模型；新模型默认上下文窗口 1M、最大输出 128k（支持 `1M`/`128k` 简写）。
+- 模型列表每行可独立勾选 `推理` 与 `图片` 输入能力；勾选 `图片` 会写入 Pi `models.json` 对应模型的 `input: ["text", "image"]`（未勾选写 `input: ["text"]`），保存后下一条消息自动重启 Pi 进程并恢复原会话上下文。
 
 ### 安全隔离与密钥保护
 
@@ -223,6 +224,16 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 - 工具清单：
   - 数据发现：`search_data_interfaces`、`get_interface_contract`、`preview_data`
   - 看板与卡片：`get_board_state`、`get_card_source`、`create_page`、`add_card`、`update_card`、`move_card`、`remove_card`、`save_as_template`
+  - 附件读取：`read_attachment(attachmentId, offset, limit)`（分段读取用户上传文件的提取文本）
+
+### 图片与文件附件上传
+
+- 输入框支持通过回形针菜单选择文件、Ctrl+V 粘贴截图或直接拖拽投放。图片在前端压缩（EXIF 转正、长边 ≤ 1568px、JPEG 质量 0.86）后先上传，输入框显示缩略图，发送时以附件 ID 传给后端；图片预览和历史气泡通过 URL 按需加载，不在消息快照 JSON 里重复携带 base64。
+- 支持范围与限额：
+  - 图片：`PNG` / `JPEG` / `WebP`（魔数校验），原文件 ≤ 20MB，单条消息最多 4 张；仅在当前模型开启「图片」能力时可发送，否则输入框给出警告并禁用发送。
+  - 文件：文本/代码/CSV/TSV/JSON/MD 等（`utf-8-sig` 失败回退 `gb18030` 中文编码）、Excel `.xlsx`、PDF `.pdf` 文本提取，单文件 ≤ 10MB，单条消息附件总数 ≤ 8 个。老 `.xls`/Word 暂不支持并给出明确提示；无文本层扫描 PDF 返回明确提示建议按截图上传。
+- 文件在服务端上传时一次性提取文本缓存到磁盘，消息正文只附摘要与前 4,000 字符预览，模型按需调用 `read_attachment` 分页读取剩余内容（不改变 `-nbt` 无 shell/文件权限隔离）。
+- 存储与接口：原始文件和 `<uuid>.txt` 文本存于 `data/agent-attachments/`（已被 gitignore），元数据存 SQLite `agent_attachments` 表。接口：`POST /api/agent/attachments`（multipart 上传）、`GET /api/agent/attachments/{id}`（图片 inline 预览/文件下载）、`GET /api/agent/attachments/{id}/text?offset&limit`（文本切片）。后端启动时清理超过 24 小时未被任何历史会话引用的孤儿附件。
 
 ## Bridge SDK 与卡片开发契约
 

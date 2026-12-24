@@ -12,6 +12,7 @@ export interface AgentItem {
   toolResultSummary?: string;
   status?: 'running' | 'done' | 'error';
   toolOk?: boolean | null;
+  attachments?: import('./attachments').AttachmentMeta[];
 }
 
 function storageKey(pageId: string) {
@@ -222,15 +223,15 @@ export function useAgentSession(pageId: string, open: boolean, ready: boolean) {
     setSessionNonce((n) => n + 1);
   }, [pageId]);
 
-  const sendMessage = useCallback(async (raw: string) => {
-    const message = raw.trim();
-    if (!message) return;
+  const sendMessage = useCallback(async (raw: string, attachmentIds: string[] = []) => {
+    const message = (raw || '').trim();
+    if (!message && !attachmentIds.length) return;
     setError(null);
     try {
       const sid = await ensureSession();
       setIsStreaming(true);
       try {
-        await apiPost(`/api/agent/sessions/${encodeURIComponent(sid)}/messages`, { message });
+        await apiPost(`/api/agent/sessions/${encodeURIComponent(sid)}/messages`, { message, attachmentIds });
       } catch (err: any) {
         if (err?.status === 404) {
           sessionStorage.removeItem(storageKey(pageId));
