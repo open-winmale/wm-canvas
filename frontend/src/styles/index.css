@@ -86,6 +86,16 @@ body {
   user-select: none !important;
 }
 
+/* 缩放期间让所有卡片 iframe 指针穿透，避免跨源 iframe 截走 mousemove 导致缩放顿挫 */
+.grid-resizing iframe {
+  pointer-events: none !important;
+}
+
+.grid-resizing, .grid-resizing * {
+  cursor: se-resize !important;
+  user-select: none !important;
+}
+
 @keyframes spinSlow {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }

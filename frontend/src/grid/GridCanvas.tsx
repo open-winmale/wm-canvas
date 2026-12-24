@@ -35,6 +35,7 @@ export function GridCanvas({
 
   const [layout, setLayout] = useState<Layout>(() => placementsToLayout(page.placements));
   const [interacting, setInteracting] = useState(false);
+  const [resizing, setResizing] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   // 移除卡片二次确认
@@ -76,6 +77,20 @@ export function GridCanvas({
   useEffect(() => () => {
     if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
   }, []);
+
+  useEffect(() => {
+    if (!resizing) return;
+    const resetResizeFlags = () => {
+      setResizing(false);
+      setInteracting(false);
+    };
+    window.addEventListener('mouseup', resetResizeFlags, true);
+    window.addEventListener('blur', resetResizeFlags);
+    return () => {
+      window.removeEventListener('mouseup', resetResizeFlags, true);
+      window.removeEventListener('blur', resetResizeFlags);
+    };
+  }, [resizing]);
 
   const persistLayout = useCallback((nextLayout: Layout) => {
     if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
@@ -215,7 +230,7 @@ export function GridCanvas({
   return (
     <div
       ref={containerRef}
-      className={`relative w-full min-h-[calc(100vh-120px)] pb-28 ${showGuides ? 'canvas-guides' : ''} ${interacting ? 'grid-interacting' : ''}`}
+      className={`relative w-full min-h-[calc(100vh-120px)] pb-28 ${showGuides ? 'canvas-guides' : ''} ${interacting ? 'grid-interacting' : ''} ${resizing ? 'grid-resizing' : ''}`}
       data-testid="grid-canvas"
     >
       {mounted && width > 0 && (
@@ -237,9 +252,9 @@ export function GridCanvas({
           compactor={verticalCompactor}
           onLayoutChange={(next) => { setLayout(next); layoutRef.current = next; }}
           onDragStart={() => setInteracting(true)}
-          onResizeStart={() => setInteracting(true)}
+          onResizeStart={() => { setInteracting(true); setResizing(true); }}
           onDragStop={(next) => { setInteracting(false); commitLayout(next); }}
-          onResizeStop={(next) => { setInteracting(false); commitLayout(next); }}
+          onResizeStop={(next) => { setInteracting(false); setResizing(false); commitLayout(next); }}
         >
           {layout.map((item) => {
             const p = page.placements.find((pl) => pl.id === item.i);
