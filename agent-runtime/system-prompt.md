@@ -37,6 +37,7 @@
   - `ctx.size`：`{ width, height }` iframe 像素尺寸。窗口缩放或布局调整时 `onData` 回调也会触发，ECharts 实例要在回调里判断已存在时执行 `chart.setOption(...)` 并 `chart.resize()`，不要每次新建重复实例；页面关闭无需特殊处理，可用 `WmWidget.onCleanup(fn)` 注册清理。
 - `WmWidget.setParam(name, value)`：修改本卡片自身参数并持久化、自动按绑定重查数据（卡片内 Tab 切换股票代码、切换 60D/150D/300D 等必须用它在对应 `paramsSchema` 参数上改值）。
 - `WmWidget.retryData()`：穿透缓存强制重新拉取本卡所有绑定数据（绑定到「重新获取」按钮点击事件）。
+- `WmWidget.onResize(cb)`（可选）：仅在卡片尺寸变化时回调 `cb(size, ctx)`，数据更新不触发。ECharts 原生实例的 `resize()` 与缩放停止后的 `onData` 尾随刷新已由 Bridge 自动处理，不要在 resize 回调里重建整表 DOM 或重新 `echarts.init`。
 - `WmWidget.emit(event, payload)`：向宿主发送自定义事件（一般无需用）。
 - 卡片内按钮等可交互元素建议加上 `data-no-drag` 属性，避免触发画布拖拽。
 

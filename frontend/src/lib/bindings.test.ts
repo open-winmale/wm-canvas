@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeEffectiveParams, resolveQueryForPlacement, staticToEnvelope } from './bindings';
+import { computeEffectiveParams, normalizeEnvelopeRefs, resolveQueryForPlacement, staticToEnvelope } from './bindings';
 import { placementsToLayout, layoutToPlacements } from './layout';
 import { hashString, stableStringify } from './hash';
 import type { Placement } from '../types/domain';
@@ -21,6 +21,20 @@ describe('单卡片独立参数与绑定解析', () => {
       {},
     );
     expect(spec.args).toEqual({ symbol: '00700', n: 100 });
+  });
+
+  it('normalizeEnvelopeRefs 让 table 的 value 与 rows 共享同一引用并保持结果引用稳定', () => {
+    const rows = [{ a: 1, b: 'x' }, { a: 2, b: 'y' }];
+    const env: any = { shape: 'table', rows: rows.map((r) => ({ ...r })), value: rows.map((r) => ({ ...r })), columns: [], meta: {} };
+    const norm = normalizeEnvelopeRefs(env) as any;
+    expect(norm.value).toBe(norm.rows);
+    expect(norm.rows).toEqual(rows);
+    // 幂等且缓存引用：同一输入多次调用返回同一对象引用
+    expect(normalizeEnvelopeRefs(env)).toBe(norm);
+    expect(normalizeEnvelopeRefs(norm)).toBe(norm);
+    // 非字典行（value 是原始标量）不会被错误合并
+    const prim: any = { shape: 'table', rows: [{ value: 1 }, { value: 2 }], value: [1, 2] };
+    expect(normalizeEnvelopeRefs(prim)).toBe(prim);
   });
 
   it('staticToEnvelope 支持数组、对象与标量且保留完整字段', () => {

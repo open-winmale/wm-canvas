@@ -232,7 +232,8 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 | API | 说明 |
 | --- | --- |
-| `WmWidget.onData(cb)` | 订阅上下文更新，`cb(ctx)` 收到 `{ params, data, theme, size, meta }`；`meta` 含 `portErrors`、`isFetching`、`boundPorts` |
+| `WmWidget.onData(cb)` | 订阅数据/参数上下文更新，`cb(ctx)` 收到 `{ params, data, theme, size, meta }`；`meta` 含 `portErrors`、`isFetching`、`boundPorts`。尺寸连续变化期间不逐帧触发，停止缩放约 150ms 后尾随触发一次 |
+| `WmWidget.onResize(cb)` | 订阅尺寸变化回调 `cb(size, ctx)`（注册时立即回调一次，数据更新不触发）。尺寸变化期间还会自动对页面内已创建的 ECharts 实例调用原生 `resize()` |
 | `WmWidget.setParam(key, value)` | 修改本卡参数：本地立即生效并触发 `onData`，同时通知宿主持久化到本卡 `params` |
 | `WmWidget.retryData()` | 请求宿主穿透缓存重新拉取本卡全部查询端口数据 |
 | `WmWidget.query(querySpec)` | 返回 Promise，经宿主代查数据（密钥留在后端，沙箱内不直接发起网络请求） |

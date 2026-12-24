@@ -7,6 +7,8 @@
   var rootEl = document.getElementById('wm-widget-root');
 
   var dataHandler = null;
+  var resizeHandlers = [];
+  var resizeSettleTimer = null;
   var mountedHash = null;
   var ctx = {
     params: {},
@@ -109,6 +111,11 @@
     runCleanups();
     clearMountedDom();
     dataHandler = null;
+    resizeHandlers = [];
+    if (resizeSettleTimer) {
+      clearTimeout(resizeSettleTimer);
+      resizeSettleTimer = null;
+    }
 
     try {
       var doc = new DOMParser().parseFromString(code || '', 'text/html');
@@ -167,11 +174,8 @@
       }
     },
     onResize: function (cb) {
-      var prev = dataHandler;
-      dataHandler = function (context) {
-        if (prev) prev(context);
-        cb(context && context.size ? context.size : { width: window.innerWidth, height: window.innerHeight }, context);
-      };
+      if (typeof cb !== 'function') return;
+      resizeHandlers.push(cb);
       cb({ width: window.innerWidth, height: window.innerHeight }, ctx);
     },
     setParam: function (name, value) {
@@ -353,14 +357,35 @@
   });
 
   var rafPending = false;
+  function resizeEChartsInstances() {
+    if (!window.echarts || !rootEl) return;
+    var nodes = rootEl.querySelectorAll('*');
+    for (var i = 0; i < nodes.length; i++) {
+      try {
+        var inst = window.echarts.getInstanceByDom(nodes[i]);
+        if (inst) inst.resize();
+      } catch (e) {}
+    }
+  }
+
   window.addEventListener('resize', function () {
-    if (rafPending) return;
-    rafPending = true;
-    requestAnimationFrame(function () {
-      rafPending = false;
-      ctx.size = { width: window.innerWidth, height: window.innerHeight };
+    ctx.size = { width: window.innerWidth, height: window.innerHeight };
+    if (!rafPending) {
+      rafPending = true;
+      requestAnimationFrame(function () {
+        rafPending = false;
+        ctx.size = { width: window.innerWidth, height: window.innerHeight };
+        for (var i = 0; i < resizeHandlers.length; i++) {
+          try { resizeHandlers[i](ctx.size, ctx); } catch (e) {}
+        }
+        resizeEChartsInstances();
+      });
+    }
+    if (resizeSettleTimer) clearTimeout(resizeSettleTimer);
+    resizeSettleTimer = setTimeout(function () {
+      resizeSettleTimer = null;
       callDataHandler();
-    });
+    }, 150);
   });
 
   window.addEventListener('message', function (event) {

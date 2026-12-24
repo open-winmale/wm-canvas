@@ -117,3 +117,33 @@ function inferClientColumns(rows: Record<string, any>[]) {
     };
   });
 }
+
+const normalizedEnvelopeCache = new WeakMap<object, DataEnvelope>();
+
+function isPlainRow(v: unknown): v is Record<string, unknown> {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
+export function normalizeEnvelopeRefs<T>(env: T): T {
+  if (!env || typeof env !== 'object') return env;
+  const cached = normalizedEnvelopeCache.get(env as object);
+  if (cached) return cached as T;
+
+  let next = env as unknown as DataEnvelope;
+  const e: any = env;
+  if (e.shape === 'table' && Array.isArray(e.rows) && Array.isArray(e.value) && e.rows !== e.value && e.rows.length === e.value.length) {
+    const sameRow = (i: number) => {
+      if (i < 0) return true;
+      const a = e.rows[i], b = e.value[i];
+      if (!isPlainRow(a) || !isPlainRow(b)) return false;
+      return JSON.stringify(a) === JSON.stringify(b);
+    };
+    const len = e.rows.length;
+    const indices = Array.from(new Set([0, Math.floor((len - 1) / 2), len - 1]));
+    if (indices.every(sameRow)) {
+      next = { ...e, value: e.rows } as DataEnvelope;
+    }
+  }
+  normalizedEnvelopeCache.set(env as object, next);
+  return next as unknown as T;
+}

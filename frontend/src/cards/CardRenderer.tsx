@@ -17,9 +17,10 @@ export interface CardRendererProps {
   onParamsChange?: (nextParams: Record<string, any>) => void;
   onSetContext?: (key: string, value: any) => void;
   onEventLog?: (evt: { name: string; payload: any }) => void;
+  suspendUpdates?: boolean;
 }
 
-export function CardRenderer({
+export const CardRenderer = React.memo(function CardRenderer({
   card,
   placement,
   pageContext = {},
@@ -28,6 +29,7 @@ export function CardRenderer({
   onParamsChange,
   onSetContext,
   onEventLog,
+  suspendUpdates = false,
 }: CardRendererProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [iframeEpoch, setIframeEpoch] = useState(0);
@@ -51,7 +53,7 @@ export function CardRenderer({
     [card, localParamsOnly, localParams],
   );
 
-  const { data, errors, effectiveParams, refetchAll, isFetching } = usePortData(cardForData, placement.pageId, pageContext, enabledData);
+  const { data, errors, effectiveParams, refetchAll, isFetching, versionKey } = usePortData(cardForData, placement.pageId, pageContext, enabledData);
   const codeHash = useMemo(() => hashString(card.sourceHtml || ''), [card.sourceHtml]);
 
   const boundPorts = useMemo(
@@ -70,8 +72,8 @@ export function CardRenderer({
   );
 
   const ctxSig = useMemo(
-    () => stableStringify({ params: ctxPayload.params, data: ctxPayload.data, errors: ctxPayload.meta.portErrors, isFetching, boundPorts }),
-    [ctxPayload.params, ctxPayload.data, ctxPayload.meta.portErrors, isFetching, boundPorts],
+    () => `${versionKey}|${boundPorts.join(',')}|${stableStringify(effectiveParams)}`,
+    [versionKey, boundPorts, effectiveParams],
   );
 
   const latestRef = useRef({ code: card.sourceHtml, codeHash, ctxPayload, ctxSig, pageContext, cardParams: cardForData.params || {}, card });
@@ -256,15 +258,23 @@ export function CardRenderer({
     return () => window.removeEventListener('message', onMessage);
   }, [channelId, onEventLog, onSetContext, sendToIframe]);
 
+  const pendingPushRef = useRef(false);
   useEffect(() => {
     if (!bridgeUp) return;
     if (mountedCodeHashRef.current !== codeHash) {
+      pendingPushRef.current = false;
       sendInit(false);
-    } else if (ctxSigRef.current !== ctxSig) {
-      sendToIframe({ type: 'update', payload: { ctx: latestRef.current.ctxPayload } });
-      ctxSigRef.current = ctxSig;
+      return;
     }
-  }, [bridgeUp, codeHash, ctxSig, sendInit, sendToIframe]);
+    if (ctxSigRef.current === ctxSig) return;
+    if (suspendUpdates) {
+      pendingPushRef.current = true;
+      return;
+    }
+    sendToIframe({ type: 'update', payload: { ctx: latestRef.current.ctxPayload } });
+    ctxSigRef.current = ctxSig;
+    pendingPushRef.current = false;
+  }, [bridgeUp, codeHash, ctxSig, suspendUpdates, sendInit, sendToIframe]);
 
   const retryCard = useCallback(() => {
     setRuntimeError(null);
@@ -347,4 +357,4 @@ export function CardRenderer({
 
     </div>
   );
-}
+});

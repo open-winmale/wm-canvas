@@ -6,10 +6,38 @@ import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../api/client';
 import { ConfirmDialog, Modal } from '../components/Modal';
 import { useToast } from '../components/Toast';
 import { placementsToLayout, sameLayout } from '../lib/layout';
-import type { CardDef, PageAggregate, PageSummary } from '../types/domain';
+import type { CardDef, PageAggregate, PageSummary, Placement } from '../types/domain';
 import { CardRenderer } from '../cards/CardRenderer';
 import { CardActionButtons } from '../cards/CardActionButtons';
 import { CardExpandModal } from '../cards/CardExpandModal';
+
+const GridCardContent = React.memo(function GridCardContent({
+  card,
+  placement,
+  pageContext,
+  suspendUpdates,
+  onParamChange,
+  onSetContext,
+}: {
+  card: CardDef;
+  placement: Placement;
+  pageContext: Record<string, any>;
+  suspendUpdates: boolean;
+  onParamChange: (cardId: string, nextParams: Record<string, any>) => void;
+  onSetContext: (key: string, value: any) => void;
+}) {
+  const handleParams = useCallback((next: Record<string, any>) => onParamChange(card.id, next), [card.id, onParamChange]);
+  return (
+    <CardRenderer
+      card={card}
+      placement={placement}
+      pageContext={pageContext}
+      suspendUpdates={suspendUpdates}
+      onParamsChange={handleParams}
+      onSetContext={onSetContext}
+    />
+  );
+});
 
 interface Props {
   page: PageAggregate;
@@ -271,11 +299,12 @@ export function GridCanvas({
                 {card ? (
                   <>
                     <div className="w-full h-full min-w-0 min-h-0 overflow-hidden">
-                      <CardRenderer
+                      <GridCardContent
                         card={card}
                         placement={p}
                         pageContext={pageContext}
-                        onParamsChange={(next) => handleParamChange(card.id, next)}
+                        suspendUpdates={interacting}
+                        onParamChange={handleParamChange}
                         onSetContext={onSetContext}
                       />
                     </div>

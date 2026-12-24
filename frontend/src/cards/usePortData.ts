@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { apiPost } from '../api/client';
-import { computeEffectiveParams, resolveQueryForPlacement, staticToEnvelope } from '../lib/bindings';
-import { stableStringify } from '../lib/hash';
+import { computeEffectiveParams, normalizeEnvelopeRefs, resolveQueryForPlacement, staticToEnvelope } from '../lib/bindings';
 import type { BindingConfig, CardDef, DataEnvelope, QuerySpec } from '../types/domain';
 
 interface PortTask {
@@ -11,6 +10,15 @@ interface PortTask {
   envelope?: DataEnvelope;
   spec?: QuerySpec;
   refreshMs?: number;
+}
+
+function sameRecordRefs(a: Record<string, any>, b: Record<string, any>): boolean {
+  const ka = Object.keys(a), kb = Object.keys(b);
+  if (ka.length !== kb.length) return false;
+  for (const k of ka) {
+    if (!(k in b) || a[k] !== b[k]) return false;
+  }
+  return true;
 }
 
 export function usePortData(
@@ -56,24 +64,40 @@ export function usePortData(
     }),
   });
 
-  const { data, errors } = useMemo(() => {
-    const d: Record<string, DataEnvelope | undefined> = {};
-    const errs: Record<string, { message: string; hint?: string; retryable?: boolean }> = {};
-    for (const t of tasks) {
-      if (t.kind !== 'query') {
-        d[t.port] = t.envelope;
-        continue;
-      }
-      const idx = queryTasks.indexOf(t);
-      const qr = results[idx];
-      if (qr?.data) d[t.port] = qr.data;
-      if (qr?.error) {
-        const err: any = qr.error;
-        errs[t.port] = { message: err.message || '请求失败', hint: err.hint, retryable: true };
-      }
+  // useQueries 每次渲染返回新数组，这里按内部引用做浅比较以保持 data/errors 对象引用稳定
+  const nextData: Record<string, DataEnvelope | undefined> = {};
+  const nextErrors: Record<string, { message: string; hint?: string; retryable?: boolean }> = {};
+  let qi = 0;
+  for (const t of tasks) {
+    if (t.kind !== 'query') {
+      nextData[t.port] = normalizeEnvelopeRefs(t.envelope);
+      continue;
     }
-    return { data: d, errors: errs };
-  }, [tasks, queryTasks, results]);
+    const qr: any = results[qi++];
+    if (qr?.data) nextData[t.port] = normalizeEnvelopeRefs(qr.data);
+    if (qr?.error) {
+      const err: any = qr.error;
+      nextErrors[t.port] = { message: err.message || '请求失败', hint: err.hint, retryable: true };
+    }
+  }
+  const dataRef = useRef(nextData);
+  if (!sameRecordRefs(dataRef.current, nextData)) dataRef.current = nextData;
+  const errRef = useRef(nextErrors);
+  if (!sameRecordRefs(errRef.current, nextErrors)) errRef.current = nextErrors;
+  const data = dataRef.current;
+  const errors = errRef.current;
+
+  // 轻量版本签名：只拼接查询时间戳/错误时间戳与拉取状态，避免序列化大数据内容
+  const staticStampRef = useRef<{ tasks: PortTask[]; seq: number }>({ tasks, seq: 0 });
+  if (staticStampRef.current.tasks !== tasks) {
+    staticStampRef.current = { tasks, seq: staticStampRef.current.seq + 1 };
+  }
+  const versionParts: string[] = [String(staticStampRef.current.seq), String(manualRefreshing ? 1 : 0)];
+  for (let i = 0; i < results.length; i++) {
+    const r: any = results[i];
+    versionParts.push(`${r?.dataUpdatedAt || 0}_${r?.errorUpdatedAt || 0}_${r?.isFetching ? 1 : 0}`);
+  }
+  const versionKey = versionParts.join('|');
 
   const refetchAll = useCallback(async (forceRefresh = true) => {
     if (!enabled || !queryTasks.length) return;
@@ -104,5 +128,5 @@ export function usePortData(
   }, [enabled, refetchAll, pageId]);
 
   const isFetching = results.some((r) => r.isFetching) || manualRefreshing;
-  return { data, errors, effectiveParams, refetchAll, isFetching };
+  return { data, errors, effectiveParams, refetchAll, isFetching, versionKey };
 }
