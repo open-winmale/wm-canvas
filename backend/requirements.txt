@@ -1,0 +1,15 @@
+# 先安装 wmshare Python SDK（二选一）：
+#   从 GitHub 安装：pip install git+https://github.com/open-winmale/wmshare.git
+#   本地开发模式：  pip install -e ../wmshare
+# 再安装后端依赖：pip install -r requirements.txt
+fastapi>=0.115
+uvicorn[standard]>=0.34
+pydantic>=2.10
+pydantic-settings>=2.7
+sqlalchemy>=2.0
+python-dotenv>=1.0
+cryptography>=44.0
+httpx>=0.28
+pandas>=2.2
+pytest>=8.3
+pytest-asyncio>=0.25

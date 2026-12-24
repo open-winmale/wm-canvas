@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<script type="application/json" data-wm-manifest>
+{
+  "inputs": {
+    "bars": { "label": "K线序列", "shape": "table", "requiredFields": ["date", "open", "high", "low", "close", "volume"] }
+  },
+  "paramsSchema": {
+    "symbol": { "type": "string", "label": "当前标的代码", "default": "00700" },
+    "n": { "type": "number", "label": "K线天数", "default": 150 },
+    "symbols": { "type": "array", "label": "切换候选标的", "default": [
+      { "symbol": "00700", "label": "腾讯控股" },
+      { "symbol": "09988", "label": "阿里巴巴" },
+      { "symbol": "600519", "label": "贵州茅台" },
+      { "symbol": "300750", "label": "宁德时代" },
+      { "symbol": "688981", "label": "中芯国际" },
+      { "symbol": "NVDA", "label": "NVDA" },
+      { "symbol": "AAPL", "label": "AAPL" },
+      { "symbol": "TSLA", "label": "TSLA" }
+    ] }
+  },
+  "defaultParams": {
+    "symbol": "00700",
+    "n": 150,
+    "symbols": [
+      { "symbol": "00700", "label": "腾讯控股" },
+      { "symbol": "09988", "label": "阿里巴巴" },
+      { "symbol": "600519", "label": "贵州茅台" },
+      { "symbol": "300750", "label": "宁德时代" },
+      { "symbol": "688981", "label": "中芯国际" },
+      { "symbol": "NVDA", "label": "NVDA" },
+      { "symbol": "AAPL", "label": "AAPL" },
+      { "symbol": "TSLA", "label": "TSLA" }
+    ]
+  },
+  "defaultBindings": {
+    "bars": {
+      "type": "query",
+      "refreshIntervalSec": 60,
+      "query": {
+        "sourceType": "wmshare",
+        "mode": "api",
+        "operation": "kline.bars",
+        "args": { "symbol": { "$param": "symbol" }, "n": { "$param": "n" } }
+      }
+    }
+  },
+  "defaultLayout": { "w": 18, "h": 19, "minW": 1, "minH": 1 }
+}
+</script>
+<style>
+  .ks-root { width:100%; height:100%; display:flex; flex-direction:column; box-sizing:border-box; color:#d8d8d8; font-family:"SF Mono","JetBrains Mono",Consolas,"PingFang SC","Microsoft YaHei",monospace; overflow:hidden; }
+  .ks-top { display:flex; align-items:center; justify-content:space-between; gap:12px; min-width:0; }
+  .ks-title { font-size:12px; letter-spacing:0.05em; color:#a0a0a0; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:flex; align-items:center; min-width:0; }
+  .ks-quote { display:flex; align-items:baseline; gap:10px; white-space:nowrap; flex:0 0 auto; }
+  .ks-price { letter-spacing:0.05em; color:#ededed; font-variant-numeric:tabular-nums; }
+  .ks-chg { font-size:14px; font-weight:600; font-variant-numeric:tabular-nums; }
+  .ks-toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:14px; min-width:0; flex:0 0 auto; }
+  .ks-tabs { display:flex; gap:8px; overflow-x:auto; scrollbar-width:none; min-width:0; padding-bottom:2px; }
+  .ks-tabs::-webkit-scrollbar { display:none; }
+  .ks-tab { padding:7px 14px; border-radius:10px; border:1px solid rgba(255,255,255,0.1); background:rgba(255,255,255,0.03); color:#808080; font:inherit; font-size:12px; white-space:nowrap; cursor:pointer; flex:0 0 auto; }
+  .ks-tab:hover { color:#d8d8d8; background:rgba(255,255,255,0.07); }
+  .ks-tab.active { background:#f0f0f0; color:#151515; border-color:#f0f0f0; font-weight:600; }
+  .ks-ranges { display:flex; gap:16px; flex:0 0 auto; }
+  .ks-range { background:none; border:none; color:#7a7a7a; font:inherit; font-size:12px; cursor:pointer; padding:7px 2px; border-bottom:2px solid transparent; }
+  .ks-range.active { color:#e8e8e8; border-bottom-color:#d84a3a; }
+  .ks-ohlc { margin-top:12px; font-size:11px; letter-spacing:0.06em; color:#888; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums; flex:0 0 auto; }
+  .ks-body { flex:1 1 auto; min-height:0; width:100%; position:relative; display:flex; flex-direction:column; }
+  .ks-chart { flex:1 1 auto; min-height:0; width:100%; }
+  .ks-foot { display:flex; justify-content:space-between; align-items:center; gap:10px; font-size:11px; color:#6e6e6e; letter-spacing:0.08em; white-space:nowrap; overflow:hidden; margin-top:6px; flex:0 0 auto; }
+
+  .st-wrap { flex:1 1 auto; min-height:0; width:100%; display:flex; align-items:center; justify-content:center; padding:14px 4px; box-sizing:border-box; }
+  .st-box { width:100%; max-width:520px; border:1px solid rgba(255,255,255,0.1); background:rgba(255,255,255,0.025); border-radius:12px; padding:16px 18px; box-sizing:border-box; }
+  .st-head { display:flex; align-items:center; gap:8px; font-size:12px; letter-spacing:0.14em; font-weight:600; margin-bottom:10px; }
+  .st-err .st-head { color:#f07a6a; } .st-load .st-head { color:#9ec5fe; } .st-empty .st-head { color:#d5b76b; }
+  .st-sq { width:8px; height:8px; display:inline-block; background:currentColor; flex:0 0 auto; }
+  .st-msg { font-size:12px; line-height:1.6; color:#d2d2d2; word-break:break-word; overflow-wrap:anywhere; max-height:110px; overflow-y:auto; }
+  .st-hint { margin-top:8px; font-size:11px; line-height:1.5; color:#999; word-break:break-word; }
+  .st-btn { margin-top:14px; padding:6px 14px; border-radius:8px; border:none; background:#f0f0f0; color:#151515; font:inherit; font-size:12px; font-weight:600; cursor:pointer; }
+  .st-btn:hover { background:#fff; }
+  .st-spin { width:14px; height:14px; border:2px solid rgba(158,197,254,0.25); border-top-color:#9ec5fe; border-radius:50%; display:inline-block; animation:wmspin 0.8s linear infinite; }
+  @keyframes wmspin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div id="ks-root" class="ks-root"></div>
+<script>
+(function () {
+  var chart = null, rafId = 0;
+  var root = document.getElementById('ks-root');
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+
+  function ma(closes, n) {
+    return closes.map(function(_, i){
+      if (i < n - 1) return null;
+      var s = 0; for (var j = i - n + 1; j <= i; j++) s += closes[j];
+      return +(s / n).toFixed(3);
+    });
+  }
+
+  function fmt(n, digits) {
+    if (n === null || n === undefined || isNaN(Number(n))) return '-';
+    return Number(n).toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  }
+
+  function statusHtml(ctx, port) {
+    var meta = (ctx && ctx.meta) || {};
+    var err = (meta.portErrors || {})[port];
+    if (err) {
+      return '<div class="st-wrap"><div class="st-box st-err" data-testid="card-data-error">' +
+        '<div class="st-head"><span class="st-sq"></span><span>数据获取异常</span></div>' +
+        '<div class="st-msg">' + esc(err.message) + '</div>' +
+        (err.hint ? '<div class="st-hint">提示：' + esc(err.hint) + '</div>' : '') +
+        '<button type="button" class="st-btn" data-no-drag data-wm-retry>重新获取</button></div></div>';
+    }
+    var bound = !meta.boundPorts || meta.boundPorts.indexOf(port) >= 0;
+    if (!bound && !(ctx.data && ctx.data[port] !== undefined)) {
+      return '<div class="st-wrap"><div class="st-box st-empty" data-testid="card-data-unbound">' +
+        '<div class="st-head"><span class="st-sq"></span><span>未接入数据</span></div>' +
+        '<div class="st-msg">这张卡片尚未配置数据接口绑定。</div></div></div>';
+    }
+    if (meta.isFetching || !(ctx.data && ctx.data[port] !== undefined)) {
+      return '<div class="st-wrap"><div class="st-box st-load" data-testid="card-data-loading">' +
+        '<div class="st-head"><span class="st-spin"></span><span>正在加载实时行情…</span></div></div></div>';
+    }
+    return '<div class="st-wrap"><div class="st-box st-empty" data-testid="card-data-empty">' +
+      '<div class="st-head"><span class="st-sq"></span><span>暂无数据</span></div>' +
+      '<div class="st-msg">接口正常返回，但当前标的与周期下没有 K 线记录。</div>' +
+      '<button type="button" class="st-btn" data-no-drag data-wm-retry>刷新重试</button></div></div>';
+  }
+
+  function renderChart(rows) {
+    var dates = [], ohlc = [], vols = [], closes = [];
+    rows.forEach(function(r){
+      dates.push(String(r.date || '').slice(2));
+      var o = Number(r.open), c = Number(r.close), l = Number(r.low), h = Number(r.high);
+      ohlc.push([o, c, l, h]); closes.push(c);
+      vols.push({ value: Number(r.volume) || 0, itemStyle: { color: c >= o ? 'rgba(217,72,54,0.8)' : 'rgba(40,169,110,0.8)' } });
+    });
+    chart.setOption({
+      animation: false, backgroundColor: 'transparent',
+      axisPointer: { link: [{ xAxisIndex: 'all' }], lineStyle: { color: 'rgba(255,255,255,0.25)' } },
+      tooltip: { trigger: 'axis', axisPointer: { type: 'cross' }, backgroundColor: 'rgba(22,22,22,0.94)', borderColor: 'rgba(255,255,255,0.14)', textStyle: { color: '#ddd', fontSize: 11, fontFamily: 'Consolas, monospace' } },
+      grid: [{ left: 6, right: 64, top: 14, height: '69%' }, { left: 6, right: 64, top: '78%', height: '16%' }],
+      xAxis: [
+        { type: 'category', gridIndex: 0, data: dates, axisLine: { show: false }, axisTick: { show: false }, axisLabel: { show: false }, splitLine: { show: false } },
+        { type: 'category', gridIndex: 1, data: dates, axisLine: { lineStyle: { color: 'rgba(255,255,255,0.06)' } }, axisTick: { show: false }, axisLabel: { color: '#5f5f5f', fontSize: 10, hideOverlap: true, margin: 12 } }
+      ],
+      yAxis: [
+        { scale: true, position: 'right', axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: '#5f5f5f', fontSize: 10 }, splitLine: { lineStyle: { color: 'rgba(255,255,255,0.055)' } } },
+        { gridIndex: 1, scale: true, splitNumber: 2, position: 'right', axisLine: { show: false }, axisTick: { show: false }, axisLabel: { show: false }, splitLine: { show: false } }
+      ],
+      series: [
+        { name: 'K', type: 'candlestick', data: ohlc, xAxisIndex: 0, yAxisIndex: 0, itemStyle: { color: '#d94836', color0: '#28a96e', borderColor: '#d94836', borderColor0: '#28a96e' } },
+        { name: 'MA5', type: 'line', data: ma(closes, 5), xAxisIndex: 0, yAxisIndex: 0, symbol: 'none', lineStyle: { width: 1.2, color: '#c4c4c4' } },
+        { name: 'MA20', type: 'line', data: ma(closes, 20), xAxisIndex: 0, yAxisIndex: 0, symbol: 'none', lineStyle: { width: 1.2, type: 'dotted', color: '#8f8f8f' } },
+        { name: 'VOL', type: 'bar', data: vols, xAxisIndex: 1, yAxisIndex: 1 }
+      ]
+    }, true);
+  }
+
+  function render(ctx) {
+    var w = (ctx && ctx.size && ctx.size.width) || 900;
+    var h = (ctx && ctx.size && ctx.size.height) || 560;
+    var narrow = w < 680 || h < 320;
+
+    var params = (ctx && ctx.params) || {};
+    var symbols = Array.isArray(params.symbols) && params.symbols.length ? params.symbols : [{ symbol: '00700', label: '00700' }];
+    var curSymbol = String(params.symbol || symbols[0].symbol);
+    var curMeta = symbols.find(function(s){ return String(s.symbol) === curSymbol; });
+    var label = curMeta ? curMeta.label : curSymbol;
+    var nDays = Number(params.n || 150);
+
+    var env = ctx && ctx.data && ctx.data.bars;
+    var rows = (env && Array.isArray(env.rows) && env.rows.length) ? env.rows.filter(function(r){ return r && r.close !== undefined && r.close !== null; }) : [];
+    rows.sort(function(a, b){ return String(a.date || '').localeCompare(String(b.date || '')); });
+    var hasData = rows.length > 0;
+
+    var quoteHtml = '<span class="ks-price" style="font-size:' + (narrow ? 20 : 28) + 'px;color:#777">—</span>';
+    var infoHtml = '<div class="ks-ohlc">等待有效数据返回</div>';
+    var footHtml = '<div class="ks-foot"><span>数据源：wmshare</span><span>' + nDays + 'D</span></div>';
+    var bodyHtml = statusHtml(ctx, 'bars');
+
+    if (hasData) {
+      var last = rows[rows.length - 1], prev = rows.length > 1 ? rows[rows.length - 2] : last;
+      var pct = last.percent !== undefined && last.percent !== null ? Number(last.percent) : ((Number(last.close) - Number(prev.close)) / (Number(prev.close) || 1));
+      var up = pct >= 0, color = up ? '#e24b3b' : '#2db572';
+      quoteHtml = '<span class="ks-price" style="font-size:' + (narrow ? 20 : 28) + 'px">' + fmt(last.close, 2) + '</span><span class="ks-chg" style="color:' + color + '">' + (up ? '▲' : '▼') + Math.abs(pct * 100).toFixed(2) + '%</span>';
+      var warnHtml = (env.meta && env.meta.warning) ? ' · <span style="color:#d9b86c" title="' + esc(env.meta.warning) + '">量级口径提示</span>' : '';
+      infoHtml = narrow && h < 230 ? '' :
+        '<div class="ks-ohlc">' + esc(last.date || '') +
+        (narrow ? ' 收 ' + fmt(last.close, 2) : ' 开 ' + fmt(last.open, 2) + '  高 ' + fmt(last.high, 2) + '  低 ' + fmt(last.low, 2) + '  收 ' + fmt(last.close, 2)) +
+        '  量 ' + fmt((Number(last.volume) || 0) / 10000, 1) + '万' + warnHtml + '</div>';
+      footHtml = h < 210 ? '' : '<div class="ks-foot"><span>— MA5 · - - - MA20 · 下栏成交量</span><span>' + String(rows[0].date || '').replace(/-/g, '.') + ' — ' + String(last.date || '').replace(/-/g, '.') + ' · ' + nDays + 'D</span></div>';
+      bodyHtml = '<div class="ks-chart" id="ks-chart"></div>';
+    } else if (chart) {
+      try { chart.dispose(); } catch (e) {}
+      chart = null;
+    }
+
+    root.style.padding = narrow ? '14px 16px 10px' : '20px 26px 16px';
+    root.innerHTML =
+      '<div class="ks-top"><div class="ks-title"><span><span style="color:#ef4438">■</span> ' + esc(label) + ' · DAILY</span></div><div class="ks-quote">' + quoteHtml + '</div></div>' +
+      '<div class="ks-toolbar">' +
+        '<div class="ks-tabs">' + symbols.map(function(s){
+          return '<button type="button" class="ks-tab' + (String(s.symbol) === curSymbol ? ' active' : '') + '" data-sym="' + esc(s.symbol) + '">' + esc(s.label) + '</button>';
+        }).join('') + '</div>' +
+        '<div class="ks-ranges">' + [60, 150, 300].map(function(d){
+          return '<button type="button" class="ks-range' + (nDays === d ? ' active' : '') + '" data-n="' + d + '">' + d + 'D</button>';
+        }).join('') + '</div>' +
+      '</div>' +
+      infoHtml +
+      '<div class="ks-body">' + bodyHtml + '</div>' +
+      footHtml;
+
+    root.querySelectorAll('[data-sym]').forEach(function(btn){
+      btn.addEventListener('click', function(){ WmWidget.setParam('symbol', btn.getAttribute('data-sym')); });
+    });
+    root.querySelectorAll('[data-n]').forEach(function(btn){
+      btn.addEventListener('click', function(){ WmWidget.setParam('n', Number(btn.getAttribute('data-n'))); });
+    });
+    root.querySelectorAll('[data-wm-retry]').forEach(function(btn){
+      btn.addEventListener('click', function(e){ e.stopPropagation(); btn.textContent = '正在重试…'; WmWidget.retryData(); });
+    });
+
+    if (hasData) {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(function(){
+        var el = document.getElementById('ks-chart');
+        if (!el || !window.echarts) return;
+        if (chart && chart.getDom() !== el) { try { chart.dispose(); } catch (e) {} chart = null; }
+        if (!chart) chart = window.echarts.init(el, null, { renderer: 'canvas' });
+        renderChart(rows);
+        chart.resize();
+      });
+    }
+  }
+
+  if (window.WmWidget) {
+    WmWidget.onData(render);
+    WmWidget.onCleanup(function(){
+      if (rafId) cancelAnimationFrame(rafId);
+      if (chart) { try { chart.dispose(); } catch (e) {} chart = null; }
+    });
+  }
+})();
+</script>
+</body>
+</html>

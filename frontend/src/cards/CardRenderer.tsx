@@ -1,0 +1,350 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, Loader2, RotateCw, X } from 'lucide-react';
+import { apiPost } from '../api/client';
+import { resolveQueryForPlacement } from '../lib/bindings';
+import { hashString, makeChannelId, stableStringify } from '../lib/hash';
+import type { CardDef, DataEnvelope, Placement, QuerySpec } from '../types/domain';
+import { usePortData } from './usePortData';
+
+const SANDBOX_ORIGIN = 'http://127.0.0.1:8010';
+
+export interface CardRendererProps {
+  card: CardDef;
+  placement: Placement;
+  pageContext?: Record<string, any>;
+  enabledData?: boolean;
+  localParamsOnly?: boolean;
+  onParamsChange?: (nextParams: Record<string, any>) => void;
+  onSetContext?: (key: string, value: any) => void;
+  onEventLog?: (evt: { name: string; payload: any }) => void;
+}
+
+export function CardRenderer({
+  card,
+  placement,
+  pageContext = {},
+  enabledData = true,
+  localParamsOnly = false,
+  onParamsChange,
+  onSetContext,
+  onEventLog,
+}: CardRendererProps) {
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const [iframeEpoch, setIframeEpoch] = useState(0);
+  const channelId = useMemo(() => makeChannelId(), [iframeEpoch]);
+
+  const [bridgeUp, setBridgeUp] = useState(false);
+  const [widgetReady, setWidgetReady] = useState(false);
+  const [loadTimedOut, setLoadTimedOut] = useState(false);
+  const [runtimeError, setRuntimeError] = useState<{ message: string; stack?: string; early: boolean } | null>(null);
+  const [showErrorDetail, setShowErrorDetail] = useState(false);
+  const [errorBannerOpen, setErrorBannerOpen] = useState(true);
+  const [localParams, setLocalParams] = useState<Record<string, any>>({});
+
+  const mountedCodeHashRef = useRef<string | null>(null);
+  const ctxSigRef = useRef<string>('');
+  const widgetReadyRef = useRef(false);
+  widgetReadyRef.current = widgetReady;
+
+  const cardForData = useMemo(
+    () => (localParamsOnly ? { ...card, params: { ...(card.params || {}), ...localParams } } : card),
+    [card, localParamsOnly, localParams],
+  );
+
+  const { data, errors, effectiveParams, refetchAll, isFetching } = usePortData(cardForData, placement.pageId, pageContext, enabledData);
+  const codeHash = useMemo(() => hashString(card.sourceHtml || ''), [card.sourceHtml]);
+
+  const boundPorts = useMemo(
+    () => Object.entries(card.bindings || {}).filter(([, b]: [string, any]) => b && b.type !== 'unbound').map(([k]) => k),
+    [card.bindings],
+  );
+
+  const ctxPayload = useMemo(
+    () => ({
+      params: effectiveParams,
+      data,
+      theme: { mode: 'dark', tokens: {} },
+      meta: { cardId: card.id, placementId: placement.id, portErrors: errors, isFetching, boundPorts },
+    }),
+    [effectiveParams, data, card.id, placement.id, errors, isFetching, boundPorts],
+  );
+
+  const ctxSig = useMemo(
+    () => stableStringify({ params: ctxPayload.params, data: ctxPayload.data, errors: ctxPayload.meta.portErrors, isFetching, boundPorts }),
+    [ctxPayload.params, ctxPayload.data, ctxPayload.meta.portErrors, isFetching, boundPorts],
+  );
+
+  const latestRef = useRef({ code: card.sourceHtml, codeHash, ctxPayload, ctxSig, pageContext, cardParams: cardForData.params || {}, card });
+  latestRef.current = { code: card.sourceHtml, codeHash, ctxPayload, ctxSig, pageContext, cardParams: cardForData.params || {}, card };
+
+  const refetchAllRef = useRef(refetchAll);
+  refetchAllRef.current = refetchAll;
+
+  const handleParamChangeRef = useRef<(key: string, value: any) => void>(() => {});
+  handleParamChangeRef.current = (key, value) => {
+    if (localParamsOnly) {
+      setLocalParams((prev) => ({ ...prev, [key]: value }));
+    } else if (onParamsChange) {
+      const nextParams = { ...(latestRef.current.cardParams || {}), [key]: value };
+      onParamsChange(nextParams);
+    }
+  };
+
+  const synthDragRef = useRef<{
+    originX: number; originY: number; startScreenX: number; startScreenY: number;
+    lastX: number; lastY: number; mousedownSent: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    const emitParentMouseUp = (x: number, y: number) => {
+      document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, view: window, button: 0, buttons: 0, clientX: x, clientY: y }));
+    };
+
+    const handleSynthDrag = (msg: any) => {
+      const itemEl = (iframeRef.current?.closest('.react-grid-item') as HTMLElement | null) || (iframeRef.current?.parentElement as HTMLElement | null);
+      if (!itemEl) return;
+
+      if (msg.phase === 'start') {
+        const iframeRect = iframeRef.current?.getBoundingClientRect();
+        if (!iframeRect) return;
+        synthDragRef.current = {
+          originX: iframeRect.left + msg.startX,
+          originY: iframeRect.top + msg.startY,
+          startScreenX: msg.screenX,
+          startScreenY: msg.screenY,
+          lastX: iframeRect.left + msg.startX,
+          lastY: iframeRect.top + msg.startY,
+          mousedownSent: false,
+        };
+        return;
+      }
+
+      if (msg.phase === 'move') {
+        const s = synthDragRef.current;
+        if (!s) return;
+        const clientX = s.originX + (msg.screenX - s.startScreenX);
+        const clientY = s.originY + (msg.screenY - s.startScreenY);
+        s.lastX = clientX; s.lastY = clientY;
+        if (!s.mousedownSent) {
+          s.mousedownSent = true;
+          itemEl.dispatchEvent(new MouseEvent('mousedown', {
+            bubbles: true, cancelable: true, view: window, button: 0, buttons: 1, clientX: s.originX, clientY: s.originY,
+          }));
+        }
+        document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, cancelable: true, view: window, button: 0, buttons: 1, clientX, clientY }));
+        return;
+      }
+
+      if ((msg.phase === 'end' || msg.phase === 'cancel') && synthDragRef.current) {
+        const s = synthDragRef.current;
+        synthDragRef.current = null;
+        if (s.mousedownSent) {
+          const finalX = typeof msg.screenX === 'number' ? s.originX + (msg.screenX - s.startScreenX) : s.lastX;
+          const finalY = typeof msg.screenY === 'number' ? s.originY + (msg.screenY - s.startScreenY) : s.lastY;
+          if (msg.phase === 'end') {
+            document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, cancelable: true, view: window, button: 0, buttons: 1, clientX: finalX, clientY: finalY }));
+          }
+          emitParentMouseUp(finalX, finalY);
+        }
+      }
+    };
+
+    const onParentMouseUp = (ev: MouseEvent) => {
+      const s = synthDragRef.current;
+      synthDragRef.current = null;
+      if (s && s.mousedownSent) emitParentMouseUp(ev.clientX || s.lastX, ev.clientY || s.lastY);
+    };
+
+    (window as any).__wmBridgeDragHandlers = (window as any).__wmBridgeDragHandlers || new Map();
+    (window as any).__wmBridgeDragHandlers.set(channelId, handleSynthDrag);
+    window.addEventListener('mouseup', onParentMouseUp);
+    return () => {
+      (window as any).__wmBridgeDragHandlers?.delete(channelId);
+      window.removeEventListener('mouseup', onParentMouseUp);
+    };
+  }, [channelId]);
+
+  const sendToIframe = useCallback((msg: any) => {
+    const win = iframeRef.current?.contentWindow;
+    if (win) win.postMessage({ channelId, ...msg }, SANDBOX_ORIGIN);
+  }, [channelId]);
+
+  const sendInit = useCallback((force: boolean) => {
+    const cur = latestRef.current;
+    if (force) {
+      widgetReadyRef.current = false;
+      setWidgetReady(false);
+      setRuntimeError(null);
+    }
+    sendToIframe({ type: 'init', payload: { code: cur.code, codeHash: cur.codeHash, force, ctx: cur.ctxPayload } });
+    mountedCodeHashRef.current = cur.codeHash;
+    ctxSigRef.current = cur.ctxSig;
+  }, [sendToIframe]);
+
+  const sendInitRef = useRef(sendInit);
+  sendInitRef.current = sendInit;
+
+  useEffect(() => {
+    const timeout = window.setTimeout(() => {
+      if (!widgetReadyRef.current) setLoadTimedOut(true);
+    }, 12000);
+    return () => window.clearTimeout(timeout);
+  }, [iframeEpoch]);
+
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== SANDBOX_ORIGIN) return;
+      if (!iframeRef.current || event.source !== iframeRef.current.contentWindow) return;
+      const msg = event.data;
+      if (!msg || msg.channelId !== channelId) return;
+
+      if (msg.type === 'bridgeReady') {
+        setBridgeUp(true);
+        sendInitRef.current(true);
+        return;
+      }
+      if (msg.type === 'ready') {
+        setWidgetReady(true);
+        setLoadTimedOut(false);
+        setRuntimeError(null);
+        setErrorBannerOpen(true);
+        return;
+      }
+      if (msg.type === 'error') {
+        setRuntimeError({ message: msg.message || '组件脚本异常', stack: msg.stack, early: !widgetReadyRef.current });
+        return;
+      }
+      if (msg.type === 'bridgeDrag') {
+        (window as any).__wmBridgeDragHandlers?.get(channelId)?.(msg);
+        return;
+      }
+      if (msg.type === 'retryData') {
+        refetchAllRef.current(true).catch(() => {});
+        return;
+      }
+      if (msg.type === 'setParam') {
+        handleParamChangeRef.current(msg.key, msg.value);
+        return;
+      }
+      if (msg.type === 'event') {
+        onEventLog?.({ name: msg.name, payload: msg.payload });
+        const rules = latestRef.current.card.manifest?.eventRules || [];
+        const matched = rules.filter((r: any) => r.on === msg.name);
+        let handled = false;
+        for (const rule of matched) {
+          if (rule.action === 'setContext' && rule.key) {
+            const val = rule.valueFrom && msg.payload && typeof msg.payload === 'object' ? msg.payload[rule.valueFrom] : msg.payload;
+            onSetContext?.(rule.key, val);
+            handled = true;
+          }
+        }
+        if (!handled && (msg.name === 'symbolSelect' || msg.name === 'selectSymbol') && typeof msg.payload === 'string') {
+          onSetContext?.('symbol', msg.payload);
+        }
+        return;
+      }
+      if (msg.type === 'query' && msg.requestId) {
+        const cur = latestRef.current;
+        const spec = resolveQueryForPlacement(msg.query as QuerySpec, cur.ctxPayload.params, cur.pageContext);
+        apiPost<DataEnvelope>('/api/data/query', { query: spec })
+          .then((res) => sendToIframe({ type: 'rpcResult', requestId: msg.requestId, ok: true, result: res }))
+          .catch((err) => sendToIframe({ type: 'rpcResult', requestId: msg.requestId, ok: false, error: err.message || '查询失败' }));
+      }
+    };
+
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [channelId, onEventLog, onSetContext, sendToIframe]);
+
+  useEffect(() => {
+    if (!bridgeUp) return;
+    if (mountedCodeHashRef.current !== codeHash) {
+      sendInit(false);
+    } else if (ctxSigRef.current !== ctxSig) {
+      sendToIframe({ type: 'update', payload: { ctx: latestRef.current.ctxPayload } });
+      ctxSigRef.current = ctxSig;
+    }
+  }, [bridgeUp, codeHash, ctxSig, sendInit, sendToIframe]);
+
+  const retryCard = useCallback(() => {
+    setRuntimeError(null);
+    setLoadTimedOut(false);
+    setWidgetReady(false);
+    widgetReadyRef.current = false;
+    setBridgeUp(false);
+    mountedCodeHashRef.current = null;
+    setErrorBannerOpen(true);
+    setIframeEpoch((n) => n + 1);
+  }, []);
+
+  const iframeSrc = `${SANDBOX_ORIGIN}/runner.html?channelId=${encodeURIComponent(channelId)}&parentOrigin=${encodeURIComponent(window.location.origin)}`;
+
+  return (
+    <div className="relative w-full h-full overflow-hidden" data-testid="card-renderer" data-placement-id={placement.id}>
+      <iframe
+        ref={iframeRef}
+        key={iframeEpoch}
+        src={iframeSrc}
+        title={`widget-${card.name}-${placement.id}`}
+        sandbox="allow-scripts allow-same-origin"
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        className="w-full h-full block border-0 bg-transparent"
+      />
+
+      {!widgetReady && !loadTimedOut && !runtimeError && (
+        <div className="absolute inset-0 flex items-center justify-center pointer-events-none bg-[#141414]/30">
+          <div className="flex items-center gap-2 text-xs text-neutral-400 bg-black/40 px-3 py-1.5 rounded-full">
+            <Loader2 size={13} className="animate-spin" />
+            <span>加载组件中…</span>
+          </div>
+        </div>
+      )}
+
+      {loadTimedOut && !widgetReady && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#141414]/92 text-neutral-400 text-xs">
+          <span>组件加载超时（沙箱未响应）</span>
+          <button type="button" onClick={retryCard} className="px-3 py-1.5 rounded-lg bg-white text-neutral-900 text-xs font-medium hover:bg-neutral-200 cursor-pointer">
+            重新加载
+          </button>
+        </div>
+      )}
+
+      {runtimeError && runtimeError.early && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center p-5 bg-[#171313]/95 text-center text-red-200">
+          <AlertTriangle size={24} className="text-red-400 mb-2" />
+          <div className="text-sm font-medium mb-1">卡片脚本运行异常</div>
+          <div className="text-xs text-red-300/80 max-w-full break-words line-clamp-3">{runtimeError.message}</div>
+          <div className="flex items-center gap-2 mt-4">
+            <button type="button" onClick={retryCard} className="px-3 py-1.5 rounded-lg bg-white text-neutral-900 text-xs font-medium hover:bg-neutral-200 cursor-pointer flex items-center gap-1.5">
+              <RotateCw size={12} /> 重试
+            </button>
+
+          </div>
+        </div>
+      )}
+
+      {runtimeError && !runtimeError.early && errorBannerOpen && (
+        <div className="absolute top-2 left-2 z-20 max-w-[70%] rounded-lg bg-red-950/95 border border-red-500/40 px-2.5 py-1.5 text-[11px] text-red-200 shadow-lg" data-no-drag>
+          <div className="flex items-center gap-2">
+            <AlertTriangle size={12} className="text-red-400 shrink-0" />
+            <button type="button" className="truncate hover:underline text-left cursor-pointer" onClick={() => setShowErrorDetail((v) => !v)} title={runtimeError.message}>
+              运行提示：{runtimeError.message}
+            </button>
+            <button type="button" onClick={retryCard} className="text-white/80 hover:text-white shrink-0 cursor-pointer" title="重载组件">
+              <RotateCw size={11} />
+            </button>
+            <button type="button" onClick={() => setErrorBannerOpen(false)} className="text-white/60 hover:text-white shrink-0 cursor-pointer" title="关闭提示">
+              <X size={11} />
+            </button>
+          </div>
+          {showErrorDetail && runtimeError.stack && (
+            <pre className="mt-1 max-h-28 overflow-auto text-[10px] text-red-200/80 whitespace-pre-wrap">{runtimeError.stack}</pre>
+          )}
+        </div>
+      )}
+
+
+    </div>
+  );
+}

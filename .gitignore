@@ -1,0 +1,139 @@
+# =========================================================
+# 1. 密钥与本地环境配置（绝不提交真实凭证，.env.example 放行）
+# =========================================================
+.env
+.env.*
+!.env.example
+*.local
+*.local.*
+credentials.env
+*.pem
+*.p12
+*.pfx
+
+# =========================================================
+# 2. Python（虚拟环境 / 字节码 / 打包 / 测试缓存）
+# =========================================================
+.venv/
+venv/
+env/
+ENV/
+.python-version
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg
+*.egg-info/
+.eggs/
+backend/build/
+backend/dist/
+build/
+develop-eggs/
+eggs/
+pip-wheel-metadata/
+share/python-wheels/
+.installed.cfg
+
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.pytype/
+.tox/
+.nox/
+.hypothesis/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+*.py,cover
+
+# =========================================================
+# 3. Node / 前端构建产物与包缓存
+#    （pnpm-lock.yaml 等锁文件请正常提交，不要忽略）
+# =========================================================
+node_modules/
+frontend/dist/
+frontend/dist-ssr/
+frontend/node_modules/.vite/
+.vite/
+.vite-temp/
+.cache/
+.parcel-cache/
+*.tsbuildinfo
+
+.npm/
+.pnpm-store/
+.yarn/cache/
+.yarn/unplugged/
+.yarn/.berry/
+.yarn/build-state.yml
+.yarn/install-state.gz
+.pnp.*
+
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.pnpm-debug.log*
+
+# =========================================================
+# 4. 沙箱脚本同步生成的第三方 vendor（源码文件不受影响）
+# =========================================================
+/backend/app/static/sandbox/vendor/
+
+# =========================================================
+# 5. 测试与覆盖率产物
+# =========================================================
+test-results/
+frontend/test-results/
+playwright-report/
+frontend/playwright-report/
+blob-report/
+frontend/blob-report/
+playwright/.cache/
+coverage/
+frontend/coverage/
+.vitest/
+
+# =========================================================
+# 6. 本地运行数据 / SQLite 数据库与日志 / 临时文件
+# =========================================================
+data/
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
+*.sqlite3-journal
+
+logs/
+*.log
+.tmp*/
+tmp/
+temp/
+*.tmp
+*.temp
+*.bak
+*.orig
+*.swp
+*.swo
+
+# =========================================================
+# 7. 编辑器与操作系统文件
+# =========================================================
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.zed/
+.fleet/
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# =========================================================
+# 8. temp 文件
+# =========================================================
+research/

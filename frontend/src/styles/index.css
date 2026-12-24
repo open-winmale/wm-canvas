@@ -1,0 +1,121 @@
+@import "tailwindcss";
+
+:root {
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  color: #18181b;
+  background-color: #f6f7f9;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+html, body, #root {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+}
+
+body {
+  background-color: #f6f7f9;
+}
+
+/* 深色卡片内的细网格纹理（还原参考截图） */
+.widget-dark-surface {
+  background-color: #141414;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 42px 42px;
+  background-position: -1px -1px;
+}
+
+/* 画布网格参考线（工具条可切换） */
+.canvas-guides {
+  background-image:
+    radial-gradient(circle, rgba(24, 24, 27, 0.16) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* RGL 蓝色占位框：半透明浅蓝，位于活动卡片下层，松手目标位置一目了然 */
+.react-grid-item.react-grid-placeholder {
+  background: rgba(186, 220, 255, 0.34) !important;
+  opacity: 1 !important;
+  border: 1.5px solid rgba(125, 186, 250, 0.95) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 0 0 4px rgba(191, 219, 254, 0.22) !important;
+  z-index: 2 !important;
+}
+
+.react-grid-item.resizing {
+  z-index: 4 !important;
+  will-change: width, height;
+}
+
+.react-grid-item.resizing.widget-card-shell,
+.react-grid-item.react-draggable-dragging.widget-card-shell {
+  box-shadow: 0 0 0 1.5px rgba(125, 186, 250, 0.95), 0 18px 40px rgba(0, 0, 0, 0.16) !important;
+}
+
+.react-grid-item.react-draggable-dragging {
+  z-index: 6 !important;
+  cursor: grabbing;
+}
+
+.react-grid-item > .react-resizable-handle {
+  opacity: 0;
+  width: 26px;
+  height: 26px;
+  z-index: 9;
+}
+
+.react-grid-item:hover > .react-resizable-handle,
+.react-grid-item.resizing > .react-resizable-handle {
+  opacity: 1;
+}
+
+.react-grid-item > .react-resizable-handle.react-resizable-handle-se::after {
+  right: 5px;
+  bottom: 5px;
+  width: 10px;
+  height: 10px;
+  border-right: 2px solid rgba(255, 255, 255, 0.55);
+  border-bottom: 2px solid rgba(255, 255, 255, 0.55);
+  border-radius: 0 0 2px 0;
+}
+
+.grid-interacting, .grid-interacting * {
+  user-select: none !important;
+}
+
+@keyframes spinSlow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.spin-once {
+  animation: spinSlow 700ms linear infinite;
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.05);
+  border-radius: 999px;
+  margin: 3px 0;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(120, 120, 130, 0.32);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(120, 120, 130, 0.5);
+}
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}

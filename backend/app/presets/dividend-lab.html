@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<script type="application/json" data-wm-manifest>
+{
+  "inputs": {
+    "dividends": {
+      "label": "行业股息截面",
+      "shape": "table",
+      "requiredFields": ["symbol", "name", "dividend_yield_ttm", "payout_ratio_ttm"]
+    }
+  },
+  "paramsSchema": {
+    "industry": { "type": "string", "label": "申万行业节点", "default": "S48" },
+    "topN": { "type": "number", "label": "榜单数量", "default": 10 }
+  },
+  "defaultParams": { "industry": "S48", "topN": 10 },
+  "defaultBindings": {
+    "dividends": {
+      "type": "query",
+      "refreshIntervalSec": 300,
+      "query": {
+        "sourceType": "wmshare",
+        "mode": "api",
+        "operation": "sw.dividend",
+        "args": { "industry": { "$param": "industry" } }
+      }
+    }
+  },
+  "defaultLayout": { "w": 24, "h": 14, "minW": 8, "minH": 8 }
+}
+</script>
+<style>
+  html, body { margin:0; width:100%; height:100%; overflow:hidden; background:#121212; }
+  body { color:#d8d8d8; font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; -webkit-font-smoothing:antialiased; }
+  .root { width:100%; height:100%; box-sizing:border-box; padding:12px 14px 10px; display:flex; flex-direction:column; gap:9px; position:relative; background:radial-gradient(130% 110% at 0% 0%, #181818 0%, #121212 62%); }
+  header { display:flex; align-items:center; gap:8px; flex:0 0 auto; }
+  .h-title { font-size:11px; letter-spacing:.06em; color:#9c9c9c; text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .h-title b { color:#eaeaea; font-weight:600; letter-spacing:.08em; }
+  .spacer { flex:1 1 auto; }
+  .h-meta { font-size:9.5px; color:#6f6f6f; letter-spacing:.06em; white-space:nowrap; }
+  .kpis { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:7px; flex:0 0 auto; }
+  .kpi { background:rgba(255,255,255,.028); border:1px solid rgba(255,255,255,.06); border-radius:8px; padding:6px 9px; min-width:0; }
+  .kpi .l { font-size:9px; letter-spacing:.1em; color:#7c7c7c; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .kpi .v { font-size:17px; font-weight:600; color:#f0f0f0; margin-top:2px; letter-spacing:.01em; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .kpi .v small { font-size:9.5px; color:#8a8a8a; margin-left:2px; font-weight:400; }
+  .body { flex:1 1 auto; display:flex; gap:9px; min-height:0; }
+  .panel { background:rgba(255,255,255,.022); border:1px solid rgba(255,255,255,.06); border-radius:10px; padding:7px 9px 8px; display:flex; flex-direction:column; min-height:0; min-width:0; }
+  .panel.scatter { flex:1 1 56%; }
+  .panel.list { flex:1 1 44%; }
+  .phead { display:flex; align-items:center; gap:6px; flex:0 0 auto; margin-bottom:3px; }
+  .ptitle { font-size:9.5px; letter-spacing:.12em; color:#767676; white-space:nowrap; }
+  .sbtn { font:inherit; font-size:9.5px; padding:2px 7px; border-radius:5px; border:1px solid rgba(255,255,255,.1); background:rgba(255,255,255,.03); color:#9a9a9a; cursor:pointer; line-height:1.5; }
+  .sbtn.on { color:#f2f2f2; border-color:rgba(226,75,59,.6); background:rgba(226,75,59,.16); }
+  #scatterWrap { flex:1 1 auto; min-height:0; position:relative; }
+  #scatterWrap svg { display:block; width:100%; height:100%; }
+  #listWrap { flex:1 1 auto; min-height:0; overflow:auto; padding-right:10px; }
+  #listWrap::-webkit-scrollbar { width:7px; height:7px; }
+  #listWrap::-webkit-scrollbar-track { background:rgba(255,255,255,.06); border-radius:999px; margin:3px 0; }
+  #listWrap::-webkit-scrollbar-thumb { background:rgba(255,255,255,.3); border-radius:999px; border:1px solid rgba(255,255,255,.04); }
+  #listWrap::-webkit-scrollbar-thumb:hover { background:rgba(255,255,255,.45); }
+  #listWrap::-webkit-scrollbar-thumb:active { background:rgba(255,255,255,.55); }
+  #listWrap::-webkit-scrollbar-button { display:none; width:0; height:0; }
+  #listWrap::-webkit-scrollbar-corner { background:transparent; }
+  .row { display:grid; grid-template-columns:13px 1fr 50px; align-items:center; gap:6px; padding:2.5px 0; }
+  .rank { font-size:8.5px; color:#666; text-align:right; font-variant-numeric:tabular-nums; }
+  .mid { min-width:0; }
+  .nm { font-size:10.5px; color:#c9c9c9; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:1.25; }
+  .bar { height:4px; border-radius:3px; background:rgba(255,255,255,.06); position:relative; overflow:hidden; margin-top:2px; }
+  .bar i { position:absolute; left:0; top:0; bottom:0; border-radius:3px; background:linear-gradient(90deg, rgba(226,75,59,.4), rgba(226,75,59,.95)); }
+  .vl { font-size:10.5px; text-align:right; color:#efefef; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .foot { flex:0 0 auto; font-size:8.5px; color:#5f5f5f; letter-spacing:.04em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .overlay { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; padding:16px; background:rgba(18,18,18,.95); z-index:5; box-sizing:border-box; }
+  .overlay[hidden] { display:none; }
+  .st-card { max-width:520px; max-height:100%; overflow:auto; background:#171717; border:1px solid rgba(255,255,255,.08); border-radius:10px; padding:13px 15px; font-size:11.5px; line-height:1.6; box-sizing:border-box; }
+  .st-title { font-size:11.5px; letter-spacing:.1em; color:#f0b4b4; margin-bottom:6px; }
+  .st-msg { color:#dcdcdc; word-break:break-word; white-space:pre-wrap; }
+  .st-hint { color:#8a8a8a; margin-top:8px; word-break:break-word; white-space:pre-wrap; }
+  .st-btn { margin-top:12px; font:inherit; font-size:10.5px; padding:5px 12px; border-radius:6px; border:1px solid rgba(226,75,59,.55); background:rgba(226,75,59,.16); color:#f2c7c3; cursor:pointer; }
+  .st-loading { color:#8a8a8a; letter-spacing:.1em; font-size:11px; }
+  @media (max-width: 620px) {
+    .kpis { grid-template-columns:repeat(2, minmax(0,1fr)); }
+    .body { flex-direction:column; }
+    .panel.scatter, .panel.list { flex:1 1 auto; }
+  }
+</style>
+</head>
+<body>
+<div class="root">
+  <header>
+        <span class="h-title"><span style="color:#ef4438">■</span> <b>银行行业分红分析</b></span>
+    <span class="spacer"></span>
+    <span class="h-meta" id="asOf">申万银行 S48 · 等待数据</span>
+  </header>
+  <div class="kpis" id="kpis"></div>
+  <div class="body">
+    <div class="panel scatter">
+      <div class="phead">
+        <span class="ptitle">股息率 × 派息率 分布</span>
+        <span class="spacer"></span>
+        <span class="ptitle" id="quadHint">虚线 = 中位数</span>
+      </div>
+      <div id="scatterWrap"></div>
+    </div>
+    <div class="panel list">
+      <div class="phead">
+        <span class="ptitle">TOP 榜单</span>
+        <span class="spacer"></span>
+        <button class="sbtn on" data-sort="yield" type="button" data-no-drag>股息率</button>
+        <button class="sbtn" data-sort="payout" type="button" data-no-drag>派息率</button>
+      </div>
+      <div id="listWrap"></div>
+    </div>
+  </div>
+  <div class="foot">口径：股息率 TTM = TTM 分红 / 市值，派息率 TTM = TTM 分红 / 归母净利，比例均为小数；数据源 wmshare · sw.dividend</div>
+  <div class="overlay" id="overlay" hidden></div>
+</div>
+<script>
+(function () {
+  var W = window.WmWidget;
+  var PORT = 'dividends';
+  var overlay = document.getElementById('overlay');
+  var kpisEl = document.getElementById('kpis');
+  var scatterWrap = document.getElementById('scatterWrap');
+  var listWrap = document.getElementById('listWrap');
+  var asOfEl = document.getElementById('asOf');
+  var sortMode = 'yield';
+  var topN = 10;
+  var lastPoints = null;
+  var rafId = 0;
+
+  function clearNode(n) { while (n && n.firstChild) { n.removeChild(n.firstChild); } }
+  function el(tag, cls, text) {
+    var d = document.createElement(tag);
+    if (cls) { d.className = cls; }
+    if (text != null) { d.textContent = String(text); }
+    return d;
+  }
+  function pct(v, d) {
+    if (v == null || isNaN(v)) { return '—'; }
+    return (Number(v) * 100).toFixed(d == null ? 2 : d) + '%';
+  }
+  function median(a) {
+    if (!a || !a.length) { return null; }
+    var s = a.slice().sort(function (x, y) { return x - y; });
+    var m = Math.floor(s.length / 2);
+    return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+  }
+
+  function setState(kind, payload) {
+    clearNode(overlay);
+    var card = el('div', 'st-card');
+    if (kind === 'error') {
+      card.setAttribute('data-testid', 'card-data-error');
+      card.appendChild(el('div', 'st-title', '数据获取异常'));
+      card.appendChild(el('div', 'st-msg', (payload && payload.message) || '未知错误'));
+      if (payload && payload.hint) { card.appendChild(el('div', 'st-hint', '提示：' + payload.hint)); }
+      var btn = el('button', 'st-btn', '重新获取');
+      btn.setAttribute('data-no-drag', '');
+      btn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        btn.textContent = '正在重试…';
+        W.retryData();
+      });
+      card.appendChild(btn);
+    } else if (kind === 'unbound') {
+      card.setAttribute('data-testid', 'card-data-unbound');
+      card.appendChild(el('div', 'st-title', '尚未绑定数据接口'));
+      card.appendChild(el('div', 'st-hint', '请在卡片数据绑定中为端口 dividends 绑定 wmshare · api · sw.dividend（参数 industry 默认 S48 = 申万银行）。'));
+      var b0 = el('button', 'st-btn', '重新获取');
+      b0.setAttribute('data-no-drag', '');
+      b0.addEventListener('click', function (e) { e.stopPropagation(); W.retryData(); });
+      card.appendChild(b0);
+    } else if (kind === 'loading') {
+      card.setAttribute('data-testid', 'card-data-loading');
+      card.appendChild(el('div', 'st-loading', '正在获取银行行业分红数据…'));
+    } else if (kind === 'empty') {
+      card.setAttribute('data-testid', 'card-data-empty');
+      card.appendChild(el('div', 'st-title', '暂无数据'));
+      card.appendChild(el('div', 'st-hint', '接口正常返回 0 条记录，可能该行业节点暂无分红数据。'));
+      var b2 = el('button', 'st-btn', '刷新');
+      b2.setAttribute('data-no-drag', '');
+      b2.addEventListener('click', function (e) {
+        e.stopPropagation();
+        b2.textContent = '正在刷新…';
+        W.retryData();
+      });
+      card.appendChild(b2);
+    }
+    overlay.appendChild(card);
+    overlay.hidden = false;
+  }
+  function hideState() { overlay.hidden = true; }
+
+  function renderKpis(points) {
+    clearNode(kpisEl);
+    var ys = points.map(function (r) { return r.y; });
+    var ps = points.map(function (r) { return r.p; }).filter(function (v) { return v != null && !isNaN(v); });
+    var my = median(ys);
+    var mp = median(ps);
+    var highCount = points.filter(function (r) { return r.y >= 0.04; }).length;
+    var items = [
+      { l: '样本家数', v: String(points.length), u: '家' },
+      { l: '股息率中位数', v: my == null ? '—' : (my * 100).toFixed(2), u: '%' },
+      { l: '派息率中位数', v: mp == null ? '—' : (mp * 100).toFixed(1), u: '%' },
+      { l: '股息率 ≥ 4%', v: String(highCount), u: '家' }
+    ];
+    items.forEach(function (it) {
+      var box = el('div', 'kpi');
+      box.appendChild(el('div', 'l', it.l));
+      var v = el('div', 'v', it.v);
+      v.appendChild(el('small', null, it.u));
+      box.appendChild(v);
+      kpisEl.appendChild(box);
+    });
+  }
+
+  function renderScatter(points) {
+    clearNode(scatterWrap);
+    if (!points || !points.length) { return; }
+    var width = scatterWrap.clientWidth || 340;
+    var height = scatterWrap.clientHeight || 200;
+    if (width < 60 || height < 60) { width = 340; height = 200; }
+
+    var pl = 38, pr = 10, pt = 12, pb = 24;
+    var iw = Math.max(10, width - pl - pr);
+    var ih = Math.max(10, height - pt - pb);
+
+    var xs = points.filter(function (r) { return r.p != null && !isNaN(r.p); }).map(function (r) { return r.p * 100; });
+    var ys = points.map(function (r) { return r.y * 100; });
+    if (!xs.length) { xs = [0]; }
+
+    function extent(vals, padFrac) {
+      var mn = Math.min.apply(null, vals);
+      var mx = Math.max.apply(null, vals);
+      if (!isFinite(mn) || !isFinite(mx)) { mn = 0; mx = 1; }
+      if (mn === mx) { mn -= 1; mx += 1; }
+      var pad = (mx - mn) * padFrac;
+      return [Math.max(0, mn - pad), mx + pad];
+    }
+    var dx = extent(xs, 0.08);
+    var dy = extent(ys, 0.14);
+    function sx(v) { return pl + (v - dx[0]) / (dx[1] - dx[0]) * iw; }
+    function sy(v) { return height - pb - (v - dy[0]) / (dy[1] - dy[0]) * ih; }
+
+    var ns = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
+    svg.setAttribute('preserveAspectRatio', 'none');
+
+    function line(x1, y1, x2, y2, stroke, dash, w) {
+      var l = document.createElementNS(ns, 'line');
+      l.setAttribute('x1', x1); l.setAttribute('y1', y1);
+      l.setAttribute('x2', x2); l.setAttribute('y2', y2);
+      l.setAttribute('stroke', stroke);
+      if (dash) { l.setAttribute('stroke-dasharray', dash); }
+      l.setAttribute('stroke-width', w || 1);
+      svg.appendChild(l);
+    }
+    function text(x, y, str, anchor, size, fill) {
+      var t = document.createElementNS(ns, 'text');
+      t.setAttribute('x', x); t.setAttribute('y', y);
+      t.setAttribute('text-anchor', anchor || 'start');
+      t.setAttribute('font-size', size || 9);
+      t.setAttribute('fill', fill || '#6f6f6f');
+      t.textContent = str;
+      svg.appendChild(t);
+      return t;
+    }
+
+    var i, tk, tv;
+    for (i = 0; i <= 4; i++) {
+      tv = dy[0] + (dy[1] - dy[0]) * i / 4;
+      var yv = sy(tv);
+      line(pl, yv, width - pr, yv, 'rgba(255,255,255,.055)');
+      text(pl - 5, yv + 3, tv.toFixed(1), 'end', 8.5, '#6f6f6f');
+    }
+    for (i = 0; i <= 4; i++) {
+      tv = dx[0] + (dx[1] - dx[0]) * i / 4;
+      var xv = sx(tv);
+      line(xv, pt, xv, height - pb, 'rgba(255,255,255,.035)');
+      text(xv, height - pb + 12, tv.toFixed(0), 'middle', 8.5, '#6f6f6f');
+    }
+    line(pl, height - pb, width - pr, height - pb, 'rgba(255,255,255,.14)');
+    line(pl, pt, pl, height - pb, 'rgba(255,255,255,.10)');
+
+    var mxMed = median(xs);
+    var myMed = median(ys);
+    if (mxMed != null) { line(sx(mxMed), pt, sx(mxMed), height - pb, 'rgba(255,255,255,.20)', '3 3'); }
+    if (myMed != null) { line(pl, sy(myMed), width - pr, sy(myMed), 'rgba(255,255,255,.20)', '3 3'); }
+
+    text(pl + 2, pt + 8, '股息率 %', 'start', 8.5, '#6f6f6f');
+    text(width - pr, height - 4, '派息率 %', 'end', 8.5, '#6f6f6f');
+
+    var topLabels = points.slice().sort(function (a, b) { return b.y - a.y; }).slice(0, 4).map(function (r) { return r.symbol; });
+
+    points.forEach(function (r) {
+      var px = sx((r.p == null ? 0 : r.p) * 100);
+      var py = sy(r.y * 100);
+      var isTop = topLabels.indexOf(r.symbol) >= 0;
+      var c = document.createElementNS(ns, 'circle');
+      c.setAttribute('cx', px); c.setAttribute('cy', py);
+      c.setAttribute('r', isTop ? 4.6 : 3.2);
+      c.setAttribute('fill', '#e24b3b');
+      c.setAttribute('fill-opacity', isTop ? '0.95' : '0.72');
+      c.setAttribute('stroke', 'rgba(226,75,59,.45)');
+      c.setAttribute('stroke-width', '1');
+      var ti = document.createElementNS(ns, 'title');
+      ti.textContent = r.name + ' ' + r.symbol + '\n股息率 ' + pct(r.y) + ' · 派息率 ' + pct(r.p);
+      c.appendChild(ti);
+      svg.appendChild(c);
+      if (isTop) {
+        var anchor = 'start';
+        var lx = px + 7;
+        if (px > width - pr - 46) { anchor = 'end'; lx = px - 7; }
+        text(lx, py - 5, r.name, anchor, 9, '#c0c0c0');
+      }
+    });
+
+    scatterWrap.appendChild(svg);
+  }
+
+  function renderList(points) {
+    clearNode(listWrap);
+    var key = sortMode === 'yield' ? 'y' : 'p';
+    var sorted = points.slice().filter(function (r) { return r[key] != null && !isNaN(r[key]); })
+      .sort(function (a, b) { return b[key] - a[key]; });
+    var top = sorted.slice(0, Math.max(3, topN));
+    if (!top.length) { listWrap.appendChild(el('div', 'foot', '当前口径无可用数值')); return; }
+    var max = Math.max.apply(null, top.map(function (r) { return r[key]; })) || 1;
+    top.forEach(function (r, i) {
+      var row = el('div', 'row');
+      row.appendChild(el('div', 'rank', String(i + 1)));
+      var mid = el('div', 'mid');
+      mid.appendChild(el('div', 'nm', r.name + '  ' + r.symbol));
+      var bar = el('div', 'bar');
+      var fill = el('i');
+      fill.style.width = Math.max(2, (r[key] / max) * 100) + '%';
+      bar.appendChild(fill);
+      mid.appendChild(bar);
+      row.appendChild(mid);
+      row.appendChild(el('div', 'vl', pct(r[key])));
+      listWrap.appendChild(row);
+    });
+  }
+
+  function drawAll() {
+    if (!lastPoints) { return; }
+    renderKpis(lastPoints);
+    renderScatter(lastPoints);
+    renderList(lastPoints);
+  }
+
+  function normalize(rows) {
+    var pts = [];
+    rows.forEach(function (raw) {
+      var r = raw || {};
+      var y = Number(r.dividend_yield_ttm);
+      if (!isFinite(y)) { return; }
+      var p = Number(r.payout_ratio_ttm);
+      pts.push({
+        symbol: String(r.symbol == null ? '' : r.symbol).replace(/^(sh|sz|bj)/i, ''),
+        name: String(r.name == null ? '—' : r.name),
+        y: y,
+        p: isFinite(p) ? p : null,
+        period: r.report_period || ''
+      });
+    });
+    return pts;
+  }
+
+  if (!W) {
+    setState('error', { message: '未检测到 window.WmWidget 桥接环境，卡片无法取数。', hint: '请在看板内打开该卡片。' });
+    return;
+  }
+
+  W.onData(function (ctx) {
+    ctx = ctx || {};
+    var meta = ctx.meta || {};
+    var params = ctx.params || {};
+    topN = Number(params.topN) > 0 ? Number(params.topN) : 10;
+    var env = ctx.data && ctx.data[PORT];
+    var bound = (meta.boundPorts || []).indexOf(PORT) >= 0;
+    var err = meta.portErrors && meta.portErrors[PORT];
+
+    if (err) {
+      lastPoints = null;
+      setState('error', err);
+      return;
+    }
+    if (!env && !bound) {
+      lastPoints = null;
+      setState('unbound');
+      return;
+    }
+    var rows = (env && env.rows) || [];
+    if (!env || (!rows.length && meta.isFetching)) {
+      setState('loading');
+      return;
+    }
+    if (!rows.length) {
+      lastPoints = null;
+      setState('empty');
+      return;
+    }
+    var pts = normalize(rows);
+    if (!pts.length) {
+      lastPoints = null;
+      setState('empty');
+      return;
+    }
+    lastPoints = pts;
+    hideState();
+
+    var period = '';
+    var periodCount = {};
+    pts.forEach(function (r) {
+      if (!r.period) { return; }
+      periodCount[r.period] = (periodCount[r.period] || 0) + 1;
+      if (!period) { period = r.period; }
+    });
+    var best = '';
+    var bestN = 0;
+    Object.keys(periodCount).forEach(function (k) {
+      if (periodCount[k] > bestN) { bestN = periodCount[k]; best = k; }
+    });
+    asOfEl.textContent = (params.industry || 'S48') + ' · 银行 ' + pts.length + ' 家' + (best ? ' · 报告期 ' + best : '') + (meta.isFetching ? ' · 刷新中' : '');
+
+    drawAll();
+  });
+
+  var btns = document.querySelectorAll('[data-sort]');
+  Array.prototype.forEach.call(btns, function (b) {
+    b.addEventListener('click', function (e) {
+      e.stopPropagation();
+      sortMode = b.getAttribute('data-sort');
+      Array.prototype.forEach.call(btns, function (x) { x.classList.toggle('on', x === b); });
+      if (lastPoints) { renderList(lastPoints); }
+    });
+  });
+
+  window.addEventListener('resize', function () {
+    if (rafId) { cancelAnimationFrame(rafId); }
+    rafId = requestAnimationFrame(function () {
+      if (lastPoints) { renderScatter(lastPoints); }
+    });
+  });
+})();
+</script>
+</body>
+</html>

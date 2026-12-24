@@ -1,0 +1,337 @@
+<div align="center">
+
+# WmCanvas
+
+**基于 `wmshare` 数据生态的可交互金融网格画布与 AI 看板**
+
+自由编排的 24 列画布、跨源沙箱卡片、真实行情直连，以及内置的自然语言搭建智能体。
+
+![Python](https://img.shields.io/badge/Python-%3E%3D3.11-3776AB)
+![Node](https://img.shields.io/badge/Node.js-%3E%3D22.19-339933)
+![React](https://img.shields.io/badge/React-19-61DAFB)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688)
+![Data](https://img.shields.io/badge/Data-wmshare_SDK-ef4438)
+![License](https://img.shields.io/badge/License-MIT-yellow.svg)
+
+</div>
+
+---
+
+## 简介
+
+WmCanvas 是一个轻量的金融看板产品。每张卡片都是一份单文件 HTML（内嵌 CSS/JS 与数据契约），运行在独立来源的沙箱 iframe 中，通过 Bridge SDK 接收后端推送的真实数据；数据源由后端直接调用 [wmshare](https://github.com/open-winmale/wmshare) Python SDK 获取，密钥只在后端进程内使用。
+
+内置的 AI 看板智能体（基于 Pi RPC 运行时）可以根据自然语言查询数据接口、编写卡片 HTML、绑定真实接口并调整画布布局。整个过程不需要手动配置代码绑定表单，卡片发生异常时由卡片自身展示真实错误与重试入口。
+
+## 核心特性
+
+- **金融网格画布**：24 列逻辑网格，支持网格吸附、纵向自动压实、蓝框占位预览、锁定位置、紧凑排列与看板全屏（隐藏顶部导航栏）。
+- **顶部手柄带拖拽**：卡片顶部 `44px` 标题带为拖拽手柄（悬停显示抓手光标，正文区域不触发拖动、保留正常选择与交互）。
+- **独立卡片模型**：模板只负责复用，卡片只属于当前页面。放入看板或跨页复制的每一张卡都是独立副本，参数、绑定与源码互不影响。
+- **跨源沙箱与零 Mock 原则**：卡片运行在独立端口沙箱 iframe 中，CSP 禁止卡片直接发起外部网络请求；严禁任何内置假行情兜底，加载、未绑定、报错、空数据均由卡片自身渲染真实状态面板。
+- **多源数据直连**：后端直连 `wmshare` Python SDK（友好 API 与数据目录函数），同时支持自定义 HTTP 数据源与静态数据；内置 TTL 缓存与 SingleFlight 并发合并、参数合同校验、量级守护容错与跨市场标的自动拆批合并。
+- **AI 智能体搭建**：内置 Pi 运行时（无需全局安装），支持自定义模型供应商与模型列表、API Key 加密存储、流式 SSE 输出、历史会话持久化与工具生成卡片前的静态安全校验。
+- **即用预置模板**：内置 7 个高质量模板（全球时钟、多标的 K 线、A 股市场温度、权重热力墙、指数走势、Markdown 便签、银行股息分红分析），可在模板库反复添加生成独立实例。
+
+## 架构概览
+
+```text
+浏览器 (React 19 + TanStack Query)
+  │
+  ├── REST / SSE ──────────────► FastAPI 后端 (127.0.0.1:8000)
+  │                                 ├── SQLite (data/app.db)：页面 / 卡片 / 模板 / 布局 / 加密供应商配置
+  │                                 ├── wmshare Python SDK：直连云端行情与基本面数据（密钥仅存后端）
+  │                                 ├── HTTP / 静态数据源适配器
+  │                                 └── AI 会话管理器 (asyncio 子进程管理)
+  │                                         │ stdin/stdout JSONL (RPC 协议)
+  │                                         ▼
+  │                                 Pi 子进程 (Node，隔离环境变量与目录)
+  │                                         └── wmcanvas-tools.ts 自定义工具
+  │                                                 └── HTTP 回调本机 FastAPI 工具/数据接口
+  │
+  └── iframe postMessage ◄─────► 沙箱静态服务 (127.0.0.1:8010，独立 Origin)
+                                    ├── runner.html + bridge-sdk.js（Bridge 通信与手柄拖拽桥接）
+                                    ├── 预置本地 window.echarts（无外网 CDN）
+                                    └── 单文件 HTML 卡片（CSP: connect-src 'none'）
+```
+
+## 技术栈
+
+| 层级 | 技术选型 |
+| --- | --- |
+| 前端 | React 19、TypeScript、Vite 6、Tailwind CSS 4、react-grid-layout、TanStack Query、ECharts 5 |
+| 后端 | Python、FastAPI、SQLAlchemy 2、Pydantic 2、SQLite、`wmshare` Python SDK |
+| 卡片沙箱 | 跨源 iframe、Bridge SDK（postMessage + channelId 三重校验）、CSP 网络隔离、本地 ECharts |
+| 智能体 | Pi (`@earendil-works/pi-coding-agent@0.84.3`)、JSONL RPC 子进程、TypeScript 工具扩展、SSE 流式推送 |
+| 测试 | pytest（TestClient + 临时 SQLite）、Vitest（jsdom + 假时钟）、Playwright（手动单用例冒烟） |
+
+## 快速开始
+
+### 1. 环境要求
+
+- **Python >= 3.11**（推荐 3.12）
+- **Node.js >= 22.19.0**（Pi 运行时的最低版本要求）
+- **pnpm >= 9**（仓库使用 `lockfileVersion 9.0`，pnpm 9 或 pnpm 10 均可）
+
+### 2. 安装依赖
+
+克隆仓库后，在项目根目录执行：
+
+```bash
+# 创建并激活 Python 虚拟环境
+python -m venv .venv
+
+# Windows (PowerShell / Git Bash)：
+source .venv/Scripts/activate
+# macOS / Linux：
+# source .venv/bin/activate
+
+# 安装 wmshare Python SDK（二选一）
+pip install git+https://github.com/open-winmale/wmshare.git
+# 如果你在本地同时维护了 wmshare 源码仓库（位于 ../wmshare），可改用 editable 安装：
+# pip install -e ../wmshare
+
+# 安装后端依赖
+pip install -r backend/requirements.txt
+
+# 安装前端依赖并同步沙箱本地 ECharts 静态资源
+pnpm --dir frontend install
+node scripts/sync-vendor.mjs
+
+# 安装内置 AI 智能体运行时（package-lock.json 锁定版本）
+cd agent-runtime
+npm ci --ignore-scripts
+cd ..
+```
+
+> `sync-vendor.mjs` 会把前端依赖中的 `echarts.min.js` 复制到 `backend/app/static/sandbox/vendor/`（该目录已被 gitignore）。`pnpm dev` 启动时也会自动执行这一步，但手动启动后端或构建生产包前请先执行一次。
+
+### 3. 配置数据凭证
+
+```bash
+cp .env.example .env
+```
+
+在 `.env` 中填入 `WMSHARE_CLIENT_ID` 与 `WMSHARE_CLIENT_SECRET`（留空则使用匿名公共池额度），也可以稍后直接在网页右上角的「设置 / Wmshare 数据源」中填写、测试连接并保存。配置完成后 `.env` 会自动原子合并写入，无需重启后端。
+
+### 4. 启动项目
+
+开发模式（同时拉起后端与前端热更新服务，退出时自动清理整棵进程树）：
+
+```bash
+pnpm dev
+```
+
+| 入口 | 地址 | 说明 |
+| --- | --- | --- |
+| 前端开发界面 | `http://127.0.0.1:5188/p/page-main` | 日常开发访问入口（Vite 热更新，接口代理到 8000） |
+| 后端 API / Swagger | `http://127.0.0.1:8000/docs` | FastAPI 接口文档 |
+| 卡片沙箱源 | `http://127.0.0.1:8010` | 仅供卡片 iframe 加载，不直接访问页面 |
+
+生产模式（后端直接托管构建好的前端静态文件与路由回退）：
+
+```bash
+pnpm build
+cd backend
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+浏览器访问 `http://127.0.0.1:8000` 即可。
+
+## 环境变量配置（`.env`）
+
+`.env` 已被 `.gitignore` 忽略，请勿提交真实密钥。以下为后端实际读取的变量：
+
+| 变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `APP_SECRET_KEY` | 首次启动自动生成 | 用于派生 Fernet 密钥，加密存储 AI 模型供应商的 API Key；留空时后端自动写入 |
+| `WMSHARE_BASE_URL` | `https://api.winmale.com` | `wmshare` 数据服务地址 |
+| `WMSHARE_CLIENT_ID` | 空 | 应用凭证 Client ID（对应 SDK `client_id`） |
+| `WMSHARE_CLIENT_SECRET` | 空 | API Key（对应 SDK `client_secret`），仅保存在后端本地 |
+| `WMSHARE_DEFAULT_MARKET` | `cn` | 默认市场（`cn` / `hk` / `us`） |
+| `SANDBOX_HOST` | `127.0.0.1` | 沙箱服务监听主机 |
+| `SANDBOX_PORT` | `8010` | 沙箱服务监听端口 |
+
+## 核心设计与使用说明
+
+### 1. 模板与独立卡片模型
+
+- **模板（Template）**：模板库中的蓝本（`is_template=True`），可反复添加到不同看板。
+- **卡片实例（Card）+ 摆放（Placement）**：从模板添加或从其他看板复制时，后端都会克隆一份全新的独立 Card（携带自己的 `params`、`bindings` 与 `sourceHtml`）并创建 Placement（只存 `x, y, w, h, minW, minH, locked` 几何与锁定状态）。
+- 数据库对 `placements.card_id` 设置了 **UNIQUE 唯一约束**，从物理上禁止同一张卡片实例跨页面共享引用。修改或删除模板不会影响已放置的卡片；移除卡片（需弹窗二次确认）会一并清理它的专属 Card 记录。
+
+### 2. 画布交互
+
+- **拖动卡片**：按住卡片**顶部 `44px` 手柄带**拖动，悬停显示抓手光标；正文区域不触发拖动，方便直接点按钮、看图表或编辑便签。卡片作者也可用 `data-wm-drag-handle` 指定手柄、用 `data-no-drag` 排除区域，或用 `data-wm-drag-height` / `window.WM_DRAG_HEIGHT` 调整手柄高度。
+- **卡片右上角悬停按钮**：鼠标悬停卡片右上角浮现「放大」和「···」两个按钮。
+  - 「···」菜单：复制到其他看板、另存为模板、锁定/解锁位置、恢复默认大小、移除卡片（二次确认）。
+  - 「放大」弹窗：顶部有一条细顶栏，左侧显示卡片名称，右侧是「···」菜单与关闭按钮；支持 `Esc`、点击外部背景关闭，打开期间锁定底层页面滚动。
+- **底部悬浮胶囊工具条**（从左到右）：
+  - **AI 智能体**：打开/收起当前看板的 AI 对话面板。
+  - **看板全屏**：隐藏最上方 WmCanvas 导航栏，让画布铺满整个视口；再次点击或按 `Esc`（无弹窗/菜单打开时）退出，离开看板页自动恢复顶栏。
+  - **强制刷新**：穿透缓存重新拉取当前看板全部卡片数据。
+  - **回到顶部**：滚动回画布顶部并触发图表尺寸重算（向上箭头图标）。
+  - **`···` 更多菜单**：显示/隐藏网格参考点、自动紧凑排列、锁定/解锁画布拖拽、新建页面、页面设置/删除页面、设置。
+  - **`+ 添加卡片`**：打开添加抽屉，支持从模板添加、复制其他看板的卡片、新建空白 HTML 卡片。
+- **右下角保存状态**：低透明度的小胶囊显示 `已保存` / `保存中…` / `保存异常`，鼠标移入时变清晰，不遮挡卡片交互。
+- **便签模板直接编辑**：便签卡支持点击正文直接进入 Markdown 编辑，输入自动防抖保存，失焦或按 `Esc` 切回渲染视图。
+
+### 3. 数据契约与零 Mock 原则
+
+- **参数与绑定**：每张卡片只存一份 `params` 和 `bindings`。`params` 的值可以是字面量或 `{"$context": "key"}`（引用页面上下文变量），未设置键回退到 `manifest.paramsSchema` 的 `default`。`query` 参数引用写作对象形式 `{"$param": "paramName"}`。
+- **端口透传**：查询结果默认全字段透传（提供 `rows` 与 `value` 等 `DataEnvelope` 结构），只有显式配置 `transforms` 时才执行转换流水线。
+- **零 Mock 兜底**：接口报错、加载中、未绑定、空集合分别渲染 `card-data-error` / `card-data-loading` / `card-data-unbound` / `card-data-empty` 状态面板；错误面板完整展示报错与提示，并提供「重新获取」按钮调用 `WmWidget.retryData()`。后端测试 `test_presets_no_mock.py` 强制检查所有数据预置模板不含模拟数据标记。
+- **wmshare 适配层容错**：触发 SDK 单位量级上限守护时自动以 `validate=False` 重试并在 `meta.warning` 透明记录；含多市场代码的标的数组自动按 `cn`/`hk`/`us` 拆分子调用并按原顺序合并结果。
+
+### 4. 前端表单与 API 边界
+
+界面刻意不暴露代码编辑器页面，也不提供手动数据绑定表单。卡片源码、参数与绑定的结构化修改全部通过后端 REST API（`PATCH /api/cards/{id}`、`POST /api/pages/{id}/cards` 等）完成，供内置 AI 智能体或外部脚本调用；普通用户只需关注画布、模板和对话。
+
+## AI 看板智能体
+
+内置 Pi（版本锁定在 `agent-runtime/package.json` 的 `0.84.3`），随项目本地安装，不要求用户全局安装 `pi`。
+
+### 模型供应商配置
+
+在「设置 / AI 智能体 (Pi)」中配置，无需命令行登录：
+
+- 支持自定义添加多个供应商，协议包括 `openai-completions`、`openai-responses`、`anthropic-messages`、`google-generative-ai`（内置常见服务商模板，含 DeepSeek、OpenAI、Kimi、Anthropic 等兼容端点）。
+- 支持拉取模型列表（调用 `/models`）、测试连接（报错文本自动脱敏）、一键应用当前使用的供应商与模型；新模型默认上下文窗口 1M、最大输出 128k（支持 `1M`/`128k` 简写）。
+
+### 安全隔离与密钥保护
+
+- **密钥加密落库**：API Key 用 `APP_SECRET_KEY` 派生的 Fernet 密钥加密后存入 SQLite `agent_providers` 表，接口只返回 `hasKey` 与后四位掩码；`data/pi-agent/models.json` 只写环境变量引用（如 `$WMCANVAS_KEY_<SLUG>`），真实密钥仅在拉起子进程时通过环境变量注入，不落明文文件、不进命令行参数。
+- **环境隔离**：子进程设置 `PI_CODING_AGENT_DIR=data/pi-agent`（不读写用户全局 `~/.pi/agent`）与 `PI_OFFLINE=1`，以 `-ne -ns -nc -np -nbt` 启动——不加载用户全局扩展/Skill/上下文文件，不授予系统 shell 或文件读写工具，只能调用 `wmcanvas-tools.ts` 注册的看板与数据工具。
+- **会话持久化**：对话记录存 SQLite `agent_chat_sessions`，Pi 原生会话存 `data/agent-sessions/*.jsonl`；后端重启、切换供应商或回收空闲进程后，可通过 `--session` 恢复原会话上下文。后端最多常驻 4 个空闲 Pi 进程，超出自动回收最久未用进程。
+- **工具前置校验**：`add_card` / `update_card` 在落库前静态检查 HTML，拦截外部 `<script src>`、卡片内 `fetch()`、非法 `data-wm-manifest` JSON 与内联 JS 语法错误，并把具体错误反馈给模型自我修正；`preview_data` 要求模型写绑定前先试取真实接口验证字段与单位。
+
+### 实时通信与工具清单
+
+- 前端 `AgentPanel` 通过 REST 发送消息/停止 + SSE（`/api/agent/sessions/{id}/events`）订阅流式回复、思考过程、工具调用状态与 `board_dirty` 刷新通知；收到 `board_dirty` 自动刷新画布缓存。
+- 工具清单：
+  - 数据发现：`search_data_interfaces`、`get_interface_contract`、`preview_data`
+  - 看板与卡片：`get_board_state`、`get_card_source`、`create_page`、`add_card`、`update_card`、`move_card`、`remove_card`、`save_as_template`
+
+## Bridge SDK 与卡片开发契约
+
+沙箱内全局预置 `window.WmWidget` 与本地 `window.echarts`。单文件卡片在 `<head>` 中通过 `<script type="application/json" data-wm-manifest>` 声明契约，实例创建后只把其中的 `defaultParams` / `defaultBindings` / `defaultLayout` 作为初始默认值。
+
+### `window.WmWidget` API
+
+| API | 说明 |
+| --- | --- |
+| `WmWidget.onData(cb)` | 订阅上下文更新，`cb(ctx)` 收到 `{ params, data, theme, size, meta }`；`meta` 含 `portErrors`、`isFetching`、`boundPorts` |
+| `WmWidget.setParam(key, value)` | 修改本卡参数：本地立即生效并触发 `onData`，同时通知宿主持久化到本卡 `params` |
+| `WmWidget.retryData()` | 请求宿主穿透缓存重新拉取本卡全部查询端口数据 |
+| `WmWidget.query(querySpec)` | 返回 Promise，经宿主代查数据（密钥留在后端，沙箱内不直接发起网络请求） |
+| `WmWidget.emit(event, payload)` | 向宿主发送事件，可按 `manifest.eventRules` 更新页面上下文 |
+| `WmWidget.onCleanup(fn)` | 注册清理函数（用于清理定时器、ECharts 实例等），卡片重挂载时自动调用 |
+| `WmWidget.reportError(message, stack)` | 主动上报脚本运行错误到宿主 |
+
+`ctx.data[port]` 是 `DataEnvelope` 信封对象（如表格 `shape === "table"` 的数据行在 `ctx.data[port].rows`，`object` 形状业务数据在 `.value`），不是裸数组。
+
+### Manifest 最小示例
+
+```html
+<script type="application/json" data-wm-manifest>
+{
+  "inputs": {
+    "bars": { "label": "日K序列", "shape": "table", "requiredFields": ["date", "close"] }
+  },
+  "paramsSchema": {
+    "symbol": { "type": "string", "label": "标的代码", "default": "600519" }
+  },
+  "defaultParams": { "symbol": "600519" },
+  "defaultBindings": {
+    "bars": {
+      "type": "query",
+      "refreshIntervalSec": 60,
+      "query": {
+        "sourceType": "wmshare",
+        "mode": "api",
+        "operation": "kline.bars",
+        "args": { "symbol": { "$param": "symbol" }, "n": 150 }
+      }
+    }
+  },
+  "defaultLayout": { "w": 12, "h": 12, "minW": 4, "minH": 6 }
+}
+</script>
+```
+
+卡片 HTML 编写要点：所有 JS/CSS 内联（禁止外部 CDN `<script src>`）；严禁卡片内 `fetch`/`XMLHttpRequest`（沙箱 CSP `connect-src 'none'` 会直接拦截）；每次重绘图表时正确管理 ECharts 实例与容器尺寸；卡片内不出现任何 mock/演示假数据。
+
+## 目录结构
+
+```text
+.
+├── .env.example                 # 环境变量模板（真实 .env 不入库）
+├── package.json                 # 根脚本：dev / build / test / test:e2e
+├── scripts/
+│   ├── dev.mjs                  # 一键同时启动后端与前端（退出清理整棵进程树）
+│   ├── sync-vendor.mjs          # 同步本地 ECharts 到沙箱 vendor 目录
+│   └── verify-all.mjs           # 日常验收脚本（pytest + Vitest + build）
+├── agent-runtime/
+│   ├── package.json             # 锁定 Pi 运行时版本
+│   ├── system-prompt.md         # 智能体系统提示词（数据、沙箱、零 Mock 与视觉规范）
+│   └── extensions/
+│       └── wmcanvas-tools.ts    # Pi 自定义工具扩展（回调本机后端接口）
+├── backend/
+│   ├── requirements.txt
+│   ├── pyproject.toml           # pytest 配置
+│   ├── scripts/smoke_wmshare.py  # 真实凭证轻量取数脚本
+│   ├── app/
+│   │   ├── agent/               # Pi 运行时定位与 RPC 会话管理
+│   │   ├── api/                 # pages / cards / templates / datasources / settings / agent 路由
+│   │   ├── db/                  # SQLAlchemy 模型（placements.card_id UNIQUE）
+│   │   ├── schemas/             # Pydantic 契约
+│   │   ├── services/            # 页面/卡片/布局/数据源/缓存/设置/种子服务
+│   │   ├── presets/             # 7 个内置单文件 HTML 预置模板
+│   │   └── static/sandbox/      # runner.html、bridge-sdk.js、沙箱静态服务
+│   └── tests/                   # pytest 测试（含 fake_pi.mjs 模拟子进程夹具）
+└── frontend/
+    ├── package.json             # 前端依赖与脚本
+    ├── vite.config.ts           # Vite 配置（开发端口 5188，/api 代理到 8000）
+    ├── playwright.config.ts     # 手动冒烟测试配置
+    ├── e2e/smoke.spec.ts        # 唯一的手动冒烟用例（无鼠标键盘模拟）
+    └── src/
+        ├── agent/               # AI 对话面板与流式会话 Hook
+        ├── cards/               # CardRenderer（沙箱宿主）、菜单按钮、放大弹窗
+        ├── components/          # 弹窗、抽屉、菜单、Toast、ErrorBoundary
+        ├── context/             # 全局 UI 状态（设置弹窗、看板全屏）
+        ├── datasources/         # HTTP / 静态数据源配置界面
+        ├── editor/              # 模板库页面与添加卡片抽屉
+        ├── grid/                # GridCanvas 网格画布
+        ├── pages/               # BoardPage、页面新建与设置弹窗
+        └── settings/            # 设置弹窗（AI 供应商、wmshare 数据源、HTTP 源）
+```
+
+## 开发与测试
+
+日常验收（纯内存临时数据库与 jsdom，不启动浏览器、不调用外部行情接口、无鼠标键盘模拟）：
+
+```bash
+pnpm test                                              # 一键验收：pytest + Vitest + tsc/vite 构建
+python -m pytest backend/tests -q                      # 仅后端单测（需已激活虚拟环境）
+pnpm --dir frontend test                               # 仅前端 Vitest 单测
+pnpm build                                             # 前端类型检查与生产构建
+```
+
+手动按需验证（不属于日常验收）：
+
+```bash
+pnpm test:e2e                                          # 唯一 1 个浏览器冒烟用例（需 8000 与 8010 均健康运行）
+python backend/scripts/smoke_wmshare.py                 # 使用真实凭证做轻量取数连通性检查
+```
+
+AI 会话管理器的单元测试使用 `backend/tests/fixtures/fake_pi.mjs` 作为模拟 RPC 子进程，不消耗真实模型 token。
+
+## 数据安全与本地文件说明
+
+- `.env`、`data/`（SQLite 数据库、日志、Pi 会话文件）、`node_modules/`、构建产物与沙箱 vendor 目录均已在 `.gitignore` 中排除，不会被提交到仓库。
+- 浏览器与沙箱 iframe 永远拿不到 `wmshare` API Key 明文；设置接口只返回掩码后的凭证预览。
+- 首次启动时后端会自动初始化 SQLite 表结构、默认 `APP_SECRET_KEY` 与内置模板种子数据；如果希望清空个人看板数据重来，停止后端后删除本地 `data/app.db` 再启动即可重新播种。
+
+## 许可证
+
+本项目基于 [MIT License](LICENSE) 开源。

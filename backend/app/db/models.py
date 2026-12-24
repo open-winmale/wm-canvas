@@ -1,0 +1,115 @@
+from __future__ import annotations
+
+import uuid
+from datetime import datetime, timezone
+
+from sqlalchemy import Boolean, ForeignKey, Index, Integer, JSON, String, Text
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.db.session import Base
+
+
+def utc_now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def new_id() -> str:
+    return str(uuid.uuid4())
+
+
+class TimestampMixin:
+    created_at: Mapped[str] = mapped_column(String(40), default=utc_now_iso)
+    updated_at: Mapped[str] = mapped_column(String(40), default=utc_now_iso, onupdate=utc_now_iso)
+
+
+class Page(Base, TimestampMixin):
+    __tablename__ = "pages"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="")
+    icon: Mapped[str] = mapped_column(String(64), default="layout-dashboard")
+    theme: Mapped[str] = mapped_column(String(64), default="dark-cards")
+    grid_config_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    context_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+
+
+class Card(Base, TimestampMixin):
+    __tablename__ = "cards"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="")
+    is_template: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    kind: Mapped[str] = mapped_column(String(32), default="sandbox")
+    entry: Mapped[str] = mapped_column(String(200), default="sandbox")
+    source_html: Mapped[str] = mapped_column(Text, default="")
+    manifest_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    params_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    bindings_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    default_layout_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+
+
+class Placement(Base, TimestampMixin):
+    __tablename__ = "placements"
+    __table_args__ = (
+        Index("ix_placements_page_id", "page_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_id)
+    page_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("pages.id", ondelete="CASCADE"), nullable=False
+    )
+    # UNIQUE 约束保证一张卡片实例最多属于一个摆放位置，物理上禁止跨页共享引用
+    card_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("cards.id", ondelete="CASCADE"), nullable=False, unique=True
+    )
+    x: Mapped[int] = mapped_column(Integer, default=0)
+    y: Mapped[int] = mapped_column(Integer, default=0)
+    w: Mapped[int] = mapped_column(Integer, default=6)
+    h: Mapped[int] = mapped_column(Integer, default=8)
+    min_w: Mapped[int] = mapped_column(Integer, default=1)
+    min_h: Mapped[int] = mapped_column(Integer, default=1)
+    locked: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class AppMeta(Base):
+    __tablename__ = "app_meta"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[str] = mapped_column(String(200), default="")
+
+
+class AgentChatSession(Base, TimestampMixin):
+    __tablename__ = "agent_chat_sessions"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    page_id: Mapped[str] = mapped_column(String(64), index=True)
+    title: Mapped[str] = mapped_column(String(200), default="新对话")
+    pi_session_file: Mapped[str] = mapped_column(String(1000), default="")
+    items_json: Mapped[list] = mapped_column(JSON, default=list)
+
+
+class AgentProvider(Base, TimestampMixin):
+    __tablename__ = "agent_providers"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_id)
+    slug: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    base_url: Mapped[str] = mapped_column(String(500), nullable=False)
+    api: Mapped[str] = mapped_column(String(32), default="openai-completions")
+    models_json: Mapped[list] = mapped_column(JSON, default=list)
+    compat_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    secret_encrypted: Mapped[str] = mapped_column(Text, default="")
+
+
+class DataSource(Base, TimestampMixin):
+    __tablename__ = "data_sources"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_id)
+    type: Mapped[str] = mapped_column(String(32), nullable=False)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    config_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    secret_encrypted: Mapped[str] = mapped_column(Text, default="")

@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<script type="application/json" data-wm-manifest>
+{
+  "inputs": {},
+  "paramsSchema": {
+    "title": { "type": "string", "label": "标题", "default": "投研便签" },
+    "content": { "type": "string", "label": "内容 (Markdown)", "default": "### 今日关注\n- **贵州茅台**：观察 20 日均线支撑\n- **港股科技**：关注美债收益率变化\n- 数据口径：红涨绿跌，率=小数\n\n> 在这里记录你的观察与计划。" },
+    "fontSize": { "type": "number", "label": "字号", "default": 13 }
+  },
+  "defaultParams": {
+    "title": "投研便签",
+    "content": "### 今日关注\n- **贵州茅台**：观察 20 日均线支撑\n- **港股科技**：关注美债收益率变化\n- 数据口径：红涨绿跌，率=小数\n\n> 在这里记录你的观察与计划。",
+    "fontSize": 13
+  },
+  "defaultBindings": {},
+  "defaultLayout": { "w": 6, "h": 7, "minW": 1, "minH": 1 }
+}
+</script>
+<style>
+  .nt-root { width:100%; height:100%; box-sizing:border-box; display:flex; flex-direction:column; padding:18px 20px; color:#d8d8d8; font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif; overflow:hidden; line-height:1.7; }
+  .nt-head { flex:0 0 auto; display:flex; align-items:center; justify-content:space-between; gap:8px; font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif; font-size:12px; letter-spacing:0.03em; color:#9c9c9c; font-weight:500; border-bottom:1px solid rgba(255,255,255,0.06); padding-bottom:9px; margin-bottom:10px; }
+  .nt-title { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .nt-status { flex:0 0 auto; font-size:10px; letter-spacing:0.04em; color:#6f6f6f; font-family:"PingFang SC","Microsoft YaHei",sans-serif; }
+  .nt-body { flex:1 1 auto; min-height:0; overflow:auto; cursor:text; }
+  .nt-body::-webkit-scrollbar { width:6px; }
+  .nt-body::-webkit-scrollbar-thumb { background:rgba(255,255,255,0.12); border-radius:3px; }
+  h3 { color:#ef4438; font-size:14px; margin:6px 0; }
+  ul { margin:4px 0; padding-left:18px; }
+  li { margin:2px 0; }
+  code { background:rgba(255,255,255,0.08); padding:1px 5px; border-radius:4px; font-family:monospace; color:#e8c07d; }
+  blockquote { margin:8px 0; padding-left:10px; border-left:2px solid #ef4438; color:#999; }
+  .nt-edit-wrap { cursor:default; }
+  .nt-editor { width:100%; height:100%; box-sizing:border-box; resize:none; background:rgba(255,255,255,0.035); border:1px solid rgba(255,255,255,0.2); border-radius:8px; color:#ededed; padding:10px 12px; outline:none; font-family:Consolas,"JetBrains Mono",monospace; line-height:1.65; }
+  .nt-editor:focus { border-color:rgba(255,255,255,0.4); background:rgba(255,255,255,0.05); }
+</style>
+</head>
+<body>
+<div id="nt-root" class="nt-root">
+  <div class="nt-head" id="nt-head">
+    <span class="nt-title" id="nt-title"><span style="color:#ef4438">■</span> 投研便签</span>
+    <span class="nt-status" id="nt-status">点击正文直接编辑</span>
+  </div>
+  <div class="nt-body" id="nt-view"></div>
+  <div class="nt-body nt-edit-wrap" id="nt-edit-wrap" style="display:none" data-no-drag>
+    <textarea id="nt-editor" class="nt-editor" data-no-drag spellcheck="false" placeholder="输入 Markdown，失焦自动保存…"></textarea>
+  </div>
+</div>
+<script>
+(function () {
+  var view = document.getElementById('nt-view');
+  var wrap = document.getElementById('nt-edit-wrap');
+  var ta = document.getElementById('nt-editor');
+  var statusEl = document.getElementById('nt-status');
+  var titleEl = document.getElementById('nt-title');
+  var state = { editing: false, draft: '', content: '', lastKey: '', timer: null, savedTimer: null, lastCtx: null };
+  var downPos = null;
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function inline(s) {
+    return s.replace(/\*\*([^*]+)\*\*/g, '<strong style="color:#f2f2f2">$1</strong>').replace(/`([^`]+)`/g, '<code>$1</code>');
+  }
+  function md(text) {
+    var lines = String(text || '').split('\n');
+    var html = '';
+    var inList = false;
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i];
+      if (line.indexOf('- ') === 0 || line.indexOf('* ') === 0) {
+        if (!inList) { html += '<ul>'; inList = true; }
+        html += '<li>' + inline(esc(line.slice(2))) + '</li>';
+      } else {
+        if (inList) { html += '</ul>'; inList = false; }
+        if (line.indexOf('### ') === 0) html += '<h3>' + inline(esc(line.slice(4))) + '</h3>';
+        else if (line.indexOf('## ') === 0) html += '<h3>' + inline(esc(line.slice(3))) + '</h3>';
+        else if (line.indexOf('> ') === 0) html += '<blockquote>' + inline(esc(line.slice(2))) + '</blockquote>';
+        else html += line ? '<div>' + inline(esc(line)) + '</div>' : '<div style="height:6px"></div>';
+      }
+    }
+    if (inList) html += '</ul>';
+    return html;
+  }
+
+  function commitNow() {
+    if (state.timer) { clearTimeout(state.timer); state.timer = null; }
+    if (state.draft !== state.content) {
+      state.content = state.draft;
+      if (window.WmWidget) WmWidget.setParam('content', state.draft);
+    }
+    statusEl.textContent = '已保存';
+    if (state.savedTimer) clearTimeout(state.savedTimer);
+    state.savedTimer = setTimeout(function () {
+      statusEl.textContent = state.editing ? '编辑中 · 失焦自动保存' : '点击正文直接编辑';
+    }, 1200);
+  }
+
+  function enterEdit() {
+    if (state.editing) return;
+    state.editing = true;
+    state.draft = state.content;
+    ta.value = state.content;
+    view.style.display = 'none';
+    wrap.style.display = 'block';
+    statusEl.textContent = '编辑中 · 失焦自动保存';
+    setTimeout(function () {
+      ta.focus();
+      ta.setSelectionRange(ta.value.length, ta.value.length);
+    }, 0);
+  }
+
+  function exitEdit() {
+    if (!state.editing) return;
+    commitNow();
+    state.editing = false;
+    wrap.style.display = 'none';
+    view.style.display = 'block';
+    statusEl.textContent = '已保存';
+    state.lastKey = '';
+    render(state.lastCtx);
+  }
+
+  ta.addEventListener('input', function () {
+    state.draft = ta.value;
+    statusEl.textContent = '编辑中 · 输入自动保存';
+    if (state.timer) clearTimeout(state.timer);
+    state.timer = setTimeout(commitNow, 350);
+  });
+  ta.addEventListener('blur', function () { exitEdit(); });
+  ta.addEventListener('mousedown', function (e) { e.stopPropagation(); });
+  ta.addEventListener('keydown', function (e) {
+    e.stopPropagation();
+    if (e.key === 'Escape') { e.preventDefault(); ta.blur(); }
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      var s = ta.selectionStart, en = ta.selectionEnd;
+      ta.value = ta.value.slice(0, s) + '  ' + ta.value.slice(en);
+      ta.selectionStart = ta.selectionEnd = s + 2;
+      state.draft = ta.value;
+      if (state.timer) clearTimeout(state.timer);
+      state.timer = setTimeout(commitNow, 350);
+    }
+  });
+
+  view.addEventListener('mousedown', function (e) { downPos = { x: e.clientX, y: e.clientY }; });
+  view.addEventListener('click', function (e) {
+    if (downPos && Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 5) return;
+    enterEdit();
+  });
+
+  function render(ctx) {
+    if (ctx) state.lastCtx = ctx;
+    var p = (state.lastCtx && state.lastCtx.params) || {};
+    var title = String(p.title || '投研便签').split('//').pop().trim();
+    var titleHtml = '<span style="color:#ef4438">■</span> ' + esc(title);
+    if (titleEl.innerHTML !== titleHtml) titleEl.innerHTML = titleHtml;
+    var fs = Number(p.fontSize) || 13;
+    var content = String(p.content == null ? '' : p.content);
+    if (!state.editing) {
+      state.content = content;
+      var key = content + '::' + fs;
+      if (state.lastKey !== key) {
+        state.lastKey = key;
+        view.style.fontSize = fs + 'px';
+        view.innerHTML = content ? md(content) : '<div style="color:#666">点击此处输入 Markdown 内容…</div>';
+      }
+    }
+  }
+  if (window.WmWidget) WmWidget.onData(render);
+  else render(null);
+})();
+</script>
+</body>
+</html>

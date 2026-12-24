@@ -1,0 +1,10 @@
+{
+  "name": "wmcanvas-agent-runtime",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Bundled Pi coding-agent runtime and WmCanvas tools extension for WmCanvas",
+  "dependencies": {
+    "@earendil-works/pi-coding-agent": "0.84.3"
+  }
+}

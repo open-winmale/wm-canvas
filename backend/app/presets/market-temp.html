@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<script type="application/json" data-wm-manifest>
+{
+  "inputs": {
+    "breadth": { "label": "市场涨跌全景", "shape": "object", "requiredFields": ["up_pct", "down_pct"] }
+  },
+  "paramsSchema": {
+    "tempScale": { "type": "number", "label": "温度比例系数", "default": 90 }
+  },
+  "defaultParams": { "tempScale": 90 },
+  "defaultBindings": {
+    "breadth": {
+      "type": "query",
+      "refreshIntervalSec": 30,
+      "query": {
+        "sourceType": "wmshare",
+        "mode": "api",
+        "operation": "screener.index_breadth_summary",
+        "args": {}
+      }
+    }
+  },
+  "defaultLayout": { "w": 6, "h": 10, "minW": 1, "minH": 1 }
+}
+</script>
+<style>
+  .mt-wrap { width:100%; height:100%; box-sizing:border-box; display:flex; flex-direction:column; color:#d8d8d8; font-family:"SF Mono","JetBrains Mono",Consolas,"PingFang SC","Microsoft YaHei",monospace; overflow:hidden; }
+  .mt-head { display:flex; justify-content:space-between; align-items:center; font-size:11.5px; letter-spacing:0.05em; font-weight:500; color:#9c9c9c; white-space:nowrap; flex:0 0 auto; }
+  .mt-gauge { flex:1 1 auto; min-height:0; display:flex; align-items:center; justify-content:center; }
+  .mt-bottom { display:flex; align-items:flex-end; justify-content:space-between; gap:12px; margin-top:4px; flex:0 0 auto; }
+  .mt-meta { text-align:right; color:#777; font-size:11px; line-height:1.8; white-space:nowrap; font-variant-numeric:tabular-nums; }
+
+  .st-wrap { flex:1 1 auto; width:100%; display:flex; align-items:center; justify-content:center; padding:12px 0 0; box-sizing:border-box; }
+  .st-box { width:100%; border:1px solid rgba(255,255,255,0.1); background:rgba(255,255,255,0.025); border-radius:12px; padding:13px 14px; box-sizing:border-box; }
+  .st-head { display:flex; align-items:center; gap:8px; font-size:12px; letter-spacing:0.1em; font-weight:600; margin-bottom:8px; }
+  .st-err .st-head { color:#f07a6a; } .st-load .st-head { color:#9ec5fe; } .st-empty .st-head { color:#d5b76b; }
+  .st-sq { width:8px; height:8px; display:inline-block; background:currentColor; }
+  .st-msg { font-size:12px; line-height:1.5; color:#d2d2d2; word-break:break-word; overflow-wrap:anywhere; max-height:88px; overflow-y:auto; }
+  .st-hint { margin-top:6px; font-size:11px; line-height:1.4; color:#999; word-break:break-word; }
+  .st-btn { margin-top:10px; padding:5px 12px; border-radius:8px; border:none; background:#f0f0f0; color:#151515; font:inherit; font-size:11px; font-weight:600; cursor:pointer; }
+  .st-spin { width:12px; height:12px; border:2px solid rgba(158,197,254,0.25); border-top-color:#9ec5fe; border-radius:50%; display:inline-block; animation:wmspin 0.8s linear infinite; }
+  @keyframes wmspin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div id="mt-root" style="width:100%;height:100%"></div>
+<script>
+(function () {
+  var FONT = {
+    '0':['01110','10001','10011','10101','11001','10001','01110'],
+    '1':['00100','01100','00100','00100','00100','00100','01110'],
+    '2':['01110','10001','00001','00010','00100','01000','11111'],
+    '3':['11110','00001','00001','01110','00001','00001','11110'],
+    '4':['00010','00110','01010','10010','11111','00010','00010'],
+    '5':['11111','10000','11110','00001','00001','10001','01110'],
+    '6':['00110','01000','10000','11110','10001','10001','01110'],
+    '7':['11111','00001','00010','00100','01000','01000','01000'],
+    '8':['01110','10001','10001','01110','10001','10001','01110'],
+    '9':['01110','10001','10001','01111','00001','00010','01100']
+  };
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+
+  function digitSvg(str, color) {
+    var pitch = 7, cell = 5, x0 = 0, rects = [];
+    String(str).split('').forEach(function(ch){
+      var bmp = FONT[ch] || FONT['0'];
+      for (var r = 0; r < 7; r++) for (var c = 0; c < 5; c++) {
+        if (bmp[r][c] === '1') rects.push('<rect x="' + (x0 + c * pitch) + '" y="' + (r * pitch) + '" width="' + cell + '" height="' + cell + '" rx="0.8" fill="' + color + '"/>');
+      }
+      x0 += 6 * pitch;
+    });
+    var w = x0 - pitch;
+    return '<svg width="80" height="56" viewBox="0 0 ' + w + ' 41" preserveAspectRatio="xMinYMid meet" style="overflow:visible;flex:0 0 auto">' + rects.join('') + '</svg>';
+  }
+
+  function gaugeSvg(temp) {
+    var cx = 160, cy = 156, r1 = 118, r2 = 136, segs = 64, out = '';
+    for (var i = 0; i <= segs; i++) {
+      var ratio = i / segs, a = Math.PI - ratio * Math.PI, active = ratio * 100 <= temp + 0.5;
+      out += '<line x1="' + (cx + Math.cos(a) * r1).toFixed(1) + '" y1="' + (cy - Math.sin(a) * r1).toFixed(1) + '" x2="' + (cx + Math.cos(a) * r2).toFixed(1) + '" y2="' + (cy - Math.sin(a) * r2).toFixed(1) + '" stroke="' + (active ? '#2cd58a' : 'rgba(255,255,255,0.11)') + '" stroke-width="' + (active ? 6 : 4) + '"/>';
+    }
+    var ang = Math.PI - (temp / 100) * Math.PI;
+    var nx = cx + Math.cos(ang) * 112, ny = cy - Math.sin(ang) * 112;
+    out += '<line x1="' + cx + '" y1="' + cy + '" x2="' + nx.toFixed(1) + '" y2="' + ny.toFixed(1) + '" stroke="#f2f2f2" stroke-width="3.2" stroke-linecap="round"/>';
+    out += '<rect x="' + (cx - 5) + '" y="' + (cy - 5) + '" width="10" height="10" fill="#f2f2f2"/>';
+    out += '<text x="22" y="196" fill="#666" font-size="10" font-family="monospace">冷 0</text><text x="254" y="196" fill="#666" font-size="10" font-family="monospace">100 热</text>';
+    return '<svg viewBox="0 0 320 205" style="width:100%;height:100%;max-height:210px" preserveAspectRatio="xMidYMax meet">' + out + '</svg>';
+  }
+
+  function realBreakdownSvg(upPct, flatPct, downPct) {
+    var u = Math.max(0, Number(upPct) || 0), f = Math.max(0, Number(flatPct) || 0), d = Math.max(0, Number(downPct) || 0);
+    var sum = (u + f + d) || 1;
+    var uw = (u / sum) * 300, fw = (f / sum) * 300, dw = (d / sum) * 300;
+    return '<svg viewBox="0 0 300 20" preserveAspectRatio="none" style="width:100%;height:18px;display:block;margin-top:10px">' +
+      '<rect x="0" y="4" width="' + uw.toFixed(1) + '" height="12" fill="#c04435"/>' +
+      '<rect x="' + uw.toFixed(1) + '" y="4" width="' + Math.max(0, fw - 1).toFixed(1) + '" height="12" fill="#4a4a4a"/>' +
+      '<rect x="' + (uw + fw).toFixed(1) + '" y="4" width="' + dw.toFixed(1) + '" height="12" fill="#24995f"/>' +
+      '</svg>';
+  }
+
+  function statusHtml(ctx, port) {
+    var meta = (ctx && ctx.meta) || {};
+    var err = (meta.portErrors || {})[port];
+    if (err) {
+      return '<div class="st-wrap"><div class="st-box st-err" data-testid="card-data-error">' +
+        '<div class="st-head"><span class="st-sq"></span><span>数据获取异常</span></div>' +
+        '<div class="st-msg">' + esc(err.message) + '</div>' +
+        (err.hint ? '<div class="st-hint">提示：' + esc(err.hint) + '</div>' : '') +
+        '<button type="button" class="st-btn" data-no-drag data-wm-retry>重新获取</button></div></div>';
+    }
+    var bound = !meta.boundPorts || meta.boundPorts.indexOf(port) >= 0;
+    if (!bound) {
+      return '<div class="st-wrap"><div class="st-box st-empty" data-testid="card-data-unbound"><div class="st-head"><span class="st-sq"></span><span>未接入数据</span></div><div class="st-msg">尚未绑定市场涨跌全景接口。</div></div></div>';
+    }
+    if (meta.isFetching || !(ctx.data && ctx.data[port])) {
+      return '<div class="st-wrap"><div class="st-box st-load" data-testid="card-data-loading"><div class="st-head"><span class="st-spin"></span><span>正在计算市场温度…</span></div></div></div>';
+    }
+    return '<div class="st-wrap"><div class="st-box st-empty" data-testid="card-data-empty"><div class="st-head"><span class="st-sq"></span><span>数据格式异常</span></div><div class="st-msg">接口返回中缺少 up_pct 字段，无法计算市场温度。</div></div></div>';
+  }
+
+  function render(ctx) {
+    var env = ctx && ctx.data && ctx.data.breadth;
+    var val = env && env.value && typeof env.value === 'object' ? env.value : (env && env.rows && env.rows[0] ? env.rows[0] : null);
+    var hasData = val && val.up_pct !== undefined && val.up_pct !== null;
+
+    var bodyHtml = '';
+    if (hasData) {
+      var upPct = Number(val.up_pct) || 0;
+      var scale = Number((ctx && ctx.params && ctx.params.tempScale) || 90);
+      var med = Number(val.median_pct || 0);
+      var temp = Math.max(0, Math.min(100, Math.round(upPct * scale + 12 + Math.max(-6, Math.min(6, med * 150)))));
+      var mood = temp < 20 ? '冰点' : temp < 38 ? '谨慎' : temp < 55 ? '偏冷' : temp < 70 ? '温和' : temp < 85 ? '活跃' : '过热';
+      var now = new Date();
+      var dateStr = now.getFullYear() + '.' + String(now.getMonth() + 1).padStart(2, '0') + '.' + String(now.getDate()).padStart(2, '0');
+      bodyHtml =
+        '<div class="mt-gauge">' + gaugeSvg(temp) + '</div>' +
+        '<div class="mt-bottom">' +
+          '<div style="display:flex;align-items:center;gap:12px;min-width:0">' + digitSvg(String(temp).padStart(2, '0'), '#2cd58a') +
+            '<div style="color:#2cd58a;font-size:12px;letter-spacing:0.1em;white-space:nowrap">' + mood + ' · 全市场</div>' +
+          '</div>' +
+          '<div class="mt-meta"><div>' + dateStr + '</div><div>涨' + (val.up ?? '—') + ' 跌' + (val.down ?? '—') + '</div></div>' +
+        '</div>' +
+        realBreakdownSvg(val.up_pct, val.flat_pct, val.down_pct);
+    } else {
+      bodyHtml = statusHtml(ctx, 'breadth');
+    }
+
+    document.getElementById('mt-root').innerHTML =
+      '<div class="mt-wrap" style="padding:20px 22px 16px">' +
+        '<div class="mt-head"><span><span style="color:#ef4438">■</span> A股市场温度</span></div>' +
+        bodyHtml +
+      '</div>';
+
+    document.querySelectorAll('[data-wm-retry]').forEach(function(btn){
+      btn.addEventListener('click', function(e){ e.stopPropagation(); btn.textContent = '正在重试…'; WmWidget.retryData(); });
+    });
+  }
+
+  if (window.WmWidget) WmWidget.onData(render);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,119 @@
+import type { DataEnvelope, QuerySpec } from '../types/domain';
+
+export function isContextRef(v: unknown): v is { $context: string } {
+  return !!v && typeof v === 'object' && '$context' in (v as any) && Object.keys(v as any).length === 1;
+}
+
+export function isParamRef(v: unknown): v is { $param: string } {
+  return !!v && typeof v === 'object' && '$param' in (v as any) && Object.keys(v as any).length === 1;
+}
+
+export function resolveRefs(node: any, params: Record<string, any>, context: Record<string, any>): any {
+  if (node === null || typeof node !== 'object') return node;
+  if (isParamRef(node)) return params[node.$param];
+  if (isContextRef(node)) return context[node.$context];
+  if (Array.isArray(node)) return node.map((x) => resolveRefs(x, params, context));
+  const out: Record<string, any> = {};
+  for (const [k, v] of Object.entries(node)) {
+    const rv = resolveRefs(v, params, context);
+    if (rv !== undefined) out[k] = rv;
+  }
+  return out;
+}
+
+export interface EffectiveParamsResult {
+  params: Record<string, any>;
+  sources: Record<string, string>;
+}
+
+/**
+ * 每张卡片只持有一份 params（值可以是字面量或 { $context: 'name' } 引用）。
+ * 未设置的键回退到 paramsSchema.default。
+ */
+export function computeEffectiveParams(
+  card: { params: Record<string, any>; manifest?: { paramsSchema?: Record<string, { default?: any }> } },
+  pageContext: Record<string, any>,
+): EffectiveParamsResult {
+  const schema = card.manifest?.paramsSchema || {};
+  const params: Record<string, any> = {};
+  const sources: Record<string, string> = {};
+  const keys = new Set([...Object.keys(schema), ...Object.keys(card.params || {})]);
+
+  for (const key of keys) {
+    if (schema[key] && 'default' in schema[key]) {
+      params[key] = schema[key].default;
+      sources[key] = '默认值';
+    }
+  }
+
+  for (const [k, v] of Object.entries(card.params || {})) {
+    if (isContextRef(v)) {
+      const cv = pageContext[v.$context];
+      if (cv !== undefined) {
+        params[k] = cv;
+        sources[k] = `页面变量 ${v.$context}`;
+      }
+    } else if (v !== undefined) {
+      params[k] = v;
+      sources[k] = '已自定义';
+    }
+  }
+
+  return { params, sources };
+}
+
+export function resolveQueryForPlacement(
+  query: QuerySpec,
+  params: Record<string, any>,
+  context: Record<string, any>,
+): QuerySpec {
+  return {
+    ...query,
+    args: resolveRefs(query.args || {}, params, context),
+    transforms: query.transforms || [],
+  };
+}
+
+export function staticToEnvelope(value: any, sourceLabel = 'static'): DataEnvelope {
+  if (Array.isArray(value)) {
+    const rows = value.map((r) => (r && typeof r === 'object' && !Array.isArray(r) ? r : { value: r }));
+    return {
+      shape: 'table',
+      rows,
+      columns: inferClientColumns(rows),
+      value,
+      meta: { sourceType: sourceLabel, fetchedAt: new Date().toISOString(), cached: true },
+    };
+  }
+  if (value && typeof value === 'object') {
+    return {
+      shape: 'object',
+      rows: [value],
+      columns: inferClientColumns([value]),
+      value,
+      meta: { sourceType: sourceLabel, fetchedAt: new Date().toISOString(), cached: true },
+    };
+  }
+  return {
+    shape: 'scalar',
+    rows: [{ value }],
+    columns: [{ key: 'value', label: 'value', type: typeof value === 'number' ? 'number' : 'string' }],
+    value,
+    meta: { sourceType: sourceLabel, fetchedAt: new Date().toISOString(), cached: true },
+  };
+}
+
+function inferClientColumns(rows: Record<string, any>[]) {
+  const keys: string[] = [];
+  for (const r of rows.slice(0, 50)) {
+    for (const k of Object.keys(r || {})) if (!keys.includes(k)) keys.push(k);
+  }
+  return keys.map((k) => {
+    const sample = rows.find((r) => r[k] !== null && r[k] !== undefined)?.[k];
+    return {
+      key: k,
+      label: k,
+      type: typeof sample === 'number' ? 'number' : typeof sample === 'boolean' ? 'boolean' : 'string',
+    };
+  });
+}

@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<script type="application/json" data-wm-manifest>
+{
+  "inputs": {
+    "items": { "label": "权重股快照列表", "shape": "table", "requiredFields": ["name", "percent", "mv"] }
+  },
+  "paramsSchema": {
+    "title": { "type": "string", "label": "标题", "default": "HEAT WALL // A股权重" },
+    "symbols": { "type": "array", "label": "自选标的代码列表", "default": ["601398", "601857", "600519", "601088", "600036", "601318", "300750", "688981", "600900", "600028", "000333", "002594", "601899", "600030", "601166", "600276"] }
+  },
+  "defaultParams": {
+    "title": "HEAT WALL // A股权重",
+    "symbols": ["601398", "601857", "600519", "601088", "600036", "601318", "300750", "688981", "600900", "600028", "000333", "002594", "601899", "600030", "601166", "600276"]
+  },
+  "defaultBindings": {
+    "items": {
+      "type": "query",
+      "refreshIntervalSec": 30,
+      "query": {
+        "sourceType": "wmshare",
+        "mode": "api",
+        "operation": "kline.snapshot",
+        "args": { "symbol": { "$param": "symbols" } }
+      }
+    }
+  },
+  "defaultLayout": { "w": 12, "h": 12, "minW": 1, "minH": 1 }
+}
+</script>
+<style>
+  .hw-wrap { width:100%; height:100%; box-sizing:border-box; display:flex; flex-direction:column; color:#d8d8d8; font-family:"SF Mono","JetBrains Mono",Consolas,"PingFang SC","Microsoft YaHei",monospace; overflow:hidden; }
+  .hw-head { display:flex; justify-content:space-between; align-items:center; gap:12px; font-size:11.5px; letter-spacing:0.05em; font-weight:500; color:#9c9c9c; white-space:nowrap; flex:0 0 auto; }
+  .hw-treemap { flex:1 1 auto; min-height:0; position:relative; width:100%; overflow:hidden; margin-top:14px; display:flex; flex-direction:column; }
+  .hw-tile { position:absolute; box-sizing:border-box; border:1px solid rgba(8,8,8,0.5); display:flex; flex-direction:column; align-items:center; justify-content:center; overflow:hidden; padding:3px; text-align:center; }
+  .hw-name { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:96%; letter-spacing:0.04em; line-height:1.2; }
+  .hw-pct { white-space:nowrap; margin-top:5px; font-size:11px; font-variant-numeric:tabular-nums; opacity:0.94; }
+  .hw-foot { display:flex; justify-content:space-between; align-items:center; margin-top:12px; font-size:11px; color:#8a8a8a; white-space:nowrap; overflow:hidden; flex:0 0 auto; }
+  .hw-sq { width:8px; height:8px; display:inline-block; margin-right:6px; vertical-align:middle; }
+
+  .st-wrap { flex:1 1 auto; width:100%; display:flex; align-items:center; justify-content:center; padding:8px 0; box-sizing:border-box; }
+  .st-box { width:100%; max-width:480px; border:1px solid rgba(255,255,255,0.1); background:rgba(255,255,255,0.025); border-radius:12px; padding:14px 16px; box-sizing:border-box; }
+  .st-head { display:flex; align-items:center; gap:8px; font-size:12px; letter-spacing:0.12em; font-weight:600; margin-bottom:8px; }
+  .st-err .st-head { color:#f07a6a; } .st-load .st-head { color:#9ec5fe; } .st-empty .st-head { color:#d5b76b; }
+  .st-sq { width:8px; height:8px; display:inline-block; background:currentColor; }
+  .st-msg { font-size:12px; line-height:1.55; color:#d2d2d2; word-break:break-word; overflow-wrap:anywhere; max-height:100px; overflow-y:auto; }
+  .st-hint { margin-top:6px; font-size:11px; line-height:1.45; color:#999; word-break:break-word; }
+  .st-btn { margin-top:12px; padding:5px 13px; border-radius:8px; border:none; background:#f0f0f0; color:#151515; font:inherit; font-size:12px; font-weight:600; cursor:pointer; }
+  .st-spin { width:13px; height:13px; border:2px solid rgba(158,197,254,0.25); border-top-color:#9ec5fe; border-radius:50%; display:inline-block; animation:wmspin 0.8s linear infinite; }
+  @keyframes wmspin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div id="hw-root" style="width:100%;height:100%"></div>
+<script>
+(function () {
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+
+  function statusHtml(ctx, port) {
+    var meta = (ctx && ctx.meta) || {};
+    var err = (meta.portErrors || {})[port];
+    if (err) {
+      return '<div class="st-wrap"><div class="st-box st-err" data-testid="card-data-error">' +
+        '<div class="st-head"><span class="st-sq"></span><span>数据获取异常</span></div>' +
+        '<div class="st-msg">' + esc(err.message) + '</div>' +
+        (err.hint ? '<div class="st-hint">提示：' + esc(err.hint) + '</div>' : '') +
+        '<button type="button" class="st-btn" data-no-drag data-wm-retry>重新获取</button></div></div>';
+    }
+    var bound = !meta.boundPorts || meta.boundPorts.indexOf(port) >= 0;
+    if (!bound) {
+      return '<div class="st-wrap"><div class="st-box st-empty" data-testid="card-data-unbound"><div class="st-head"><span class="st-sq"></span><span>未接入数据</span></div><div class="st-msg">尚未配置标的快照接口。</div></div></div>';
+    }
+    if (meta.isFetching || !(ctx.data && ctx.data[port])) {
+      return '<div class="st-wrap"><div class="st-box st-load" data-testid="card-data-loading"><div class="st-head"><span class="st-spin"></span><span>正在加载实时行情…</span></div></div></div>';
+    }
+    return '<div class="st-wrap"><div class="st-box st-empty" data-testid="card-data-empty"><div class="st-head"><span class="st-sq"></span><span>暂无数据</span></div><div class="st-msg">接口返回的标的列表为空。</div><button type="button" class="st-btn" data-no-drag data-wm-retry>刷新重试</button></div></div>';
+  }
+
+  function squarify(items, x, y, w, h) {
+    if (!items.length || w <= 0 || h <= 0) return [];
+    var total = items.reduce(function(s, it){ return s + it.value; }, 0) || 1;
+    var scale = (w * h) / total;
+    var rest = items.map(function(it){ return { name: it.name, pct: it.pct, area: Math.max(0, it.value * scale) }; }).filter(function(it){ return it.area > 0; });
+    var rects = [];
+    function worst(row, len) {
+      if (!row.length) return Infinity;
+      var sum = row.reduce(function(s, r){ return s + r.area; }, 0);
+      var areas = row.map(function(r){ return r.area; });
+      var maxA = Math.max.apply(null, areas), minA = Math.min.apply(null, areas);
+      var l2 = len * len, s2 = sum * sum;
+      return Math.max((l2 * maxA) / s2, s2 / (l2 * minA));
+    }
+    function layoutRow(row) {
+      var sum = row.reduce(function(s, r){ return s + r.area; }, 0);
+      if (w >= h) {
+        var rw = sum / (h || 1), cy = y;
+        row.forEach(function(r){ var rh = rw ? r.area / rw : 0; rects.push({ x: x, y: cy, w: rw, h: rh, item: r }); cy += rh; });
+        x += rw; w -= rw;
+      } else {
+        var rh2 = sum / (w || 1), cx = x;
+        row.forEach(function(r){ var rw2 = rh2 ? r.area / rh2 : 0; rects.push({ x: cx, y: y, w: rw2, h: rh2, item: r }); cx += rw2; });
+        y += rh2; h -= rh2;
+      }
+    }
+    var row = [];
+    while (rest.length) {
+      var next = rest[0], len = Math.min(w, h);
+      if (!row.length || worst(row.concat([next]), len) <= worst(row, len)) row.push(rest.shift());
+      else { layoutRow(row); row = []; }
+    }
+    if (row.length) layoutRow(row);
+    return rects;
+  }
+
+  function colorFor(pct) {
+    if (Math.abs(pct) < 0.03) return 'rgb(52,52,54)';
+    var t = Math.max(0, Math.min(1, Math.abs(pct) / 3.0));
+    function lerp(a, b){ return Math.round(a + (b - a) * t); }
+    if (pct > 0) return 'rgb(' + lerp(92, 178) + ',' + lerp(37, 58) + ',' + lerp(30, 42) + ')';
+    return 'rgb(' + lerp(24, 38) + ',' + lerp(64, 158) + ',' + lerp(45, 94) + ')';
+  }
+
+  function render(ctx) {
+    var env = ctx && ctx.data && ctx.data.items;
+    var rows = env && Array.isArray(env.rows) ? env.rows.filter(function(r){ return r && (r.mv || r.marketCap || r.amount); }) : [];
+    var hasData = rows.length > 0;
+
+    var cw = (ctx && ctx.size && ctx.size.width) || 800;
+    var ch = (ctx && ctx.size && ctx.size.height) || 400;
+    var narrow = cw < 380 || ch < 260;
+    var padX = narrow ? 16 : 26, padY = narrow ? 14 : 20;
+
+    var now = new Date();
+    var upd = [now.getHours(), now.getMinutes(), now.getSeconds()].map(function(n){ return String(n).padStart(2, '0'); }).join(':');
+    var title = String((ctx.params && ctx.params.title) || 'A股权重').split('//').pop().trim();
+    var bodyHtml = '';
+
+    if (hasData) {
+      var items = rows.map(function(r){
+        var p = Number(r.percent !== undefined ? r.percent : (r.pct !== undefined ? r.pct : r.changePct));
+        if (!isFinite(p)) p = 0;
+        if (Math.abs(p) <= 0.2 && Math.abs(p) < 0.5 && p !== 0) p = p * 100;
+        return { name: r.name || r.symbol || '—', pct: p, value: Number(r.mv || r.marketCap || r.amount || 1) || 1 };
+      }).sort(function(a, b){ return b.value - a.value; });
+      var innerW = Math.max(20, cw - padX * 2);
+      var innerH = Math.max(20, ch - padY - (narrow ? 14 : 18) - 14 - (narrow ? 0 : 25));
+      var rects = squarify(items, 0, 0, innerW, innerH);
+      bodyHtml = '<div class="hw-treemap">' + rects.map(function(rc){
+        var rw = Math.max(1, rc.w), rh = Math.max(1, rc.h);
+        var fs = Math.max(9, Math.min(14, Math.floor(Math.min(rw, rh * 1.8) / 8)));
+        return '<div class="hw-tile" style="left:' + rc.x.toFixed(1) + 'px;top:' + rc.y.toFixed(1) + 'px;width:' + (rw + 0.6).toFixed(1) + 'px;height:' + (rh + 0.6).toFixed(1) + 'px;background:' + colorFor(rc.item.pct) + '" title="' + esc(rc.item.name) + '">' +
+          (rw >= 54 && rh >= 24 ? '<div class="hw-name" style="font-size:' + fs + 'px;color:#ece4e2">' + esc(rc.item.name) + '</div>' : '') +
+          (rw >= 46 && rh >= 40 ? '<div class="hw-pct">' + (rc.item.pct >= 0 ? '+' : '') + rc.item.pct.toFixed(2) + '%</div>' : '') +
+          '</div>';
+      }).join('') + '</div>';
+    } else {
+      bodyHtml = statusHtml(ctx, 'items');
+    }
+
+    document.getElementById('hw-root').innerHTML =
+      '<div class="hw-wrap" style="padding:' + padY + 'px ' + padX + 'px ' + (narrow ? 14 : 18) + 'px">' +
+        '<div class="hw-head"><span style="display:flex;align-items:center;gap:10px;overflow:hidden;text-overflow:ellipsis"><span><span style="color:#ef4438">■</span> ' + esc(title) + '</span></span><span style="color:#777;font-size:11px">UPD ' + upd + '</span></div>' +
+        bodyHtml +
+        (!hasData || narrow ? '' : '<div class="hw-foot"><span><span class="hw-sq" style="background:#b23a29"></span>涨 &nbsp;<span class="hw-sq" style="background:#22995e"></span>跌 &nbsp;<span class="hw-sq" style="background:#3d3d3f"></span>平</span><span>块面积 = 总市值 · 30S REFRESH</span></div>') +
+      '</div>';
+
+    document.querySelectorAll('[data-wm-retry]').forEach(function(btn){
+      btn.addEventListener('click', function(e){ e.stopPropagation(); btn.textContent = '正在重试…'; WmWidget.retryData(); });
+    });
+  }
+
+  if (window.WmWidget) WmWidget.onData(render);
+})();
+</script>
+</body>
+</html>

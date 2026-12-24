@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<script type="application/json" data-wm-manifest>
+{
+  "inputs": {
+    "bars": { "label": "指数日K数据", "shape": "table", "requiredFields": ["date", "open", "high", "low", "close"] }
+  },
+  "paramsSchema": {
+    "symbol": { "type": "string", "label": "指数代码", "default": "sh000001" },
+    "n": { "type": "number", "label": "显示天数", "default": 150 },
+    "titlePrefix": { "type": "string", "label": "标题前缀", "default": "INDEX TAPE" }
+  },
+  "defaultParams": { "symbol": "sh000001", "n": 150, "titlePrefix": "INDEX TAPE" },
+  "defaultBindings": {
+    "bars": {
+      "type": "query",
+      "refreshIntervalSec": 60,
+      "query": {
+        "sourceType": "wmshare",
+        "mode": "api",
+        "operation": "kline.bars",
+        "args": { "symbol": { "$param": "symbol" }, "n": { "$param": "n" } }
+      }
+    }
+  },
+  "defaultLayout": { "w": 12, "h": 12, "minW": 1, "minH": 1 }
+}
+</script>
+<style>
+  .it-wrap { width:100%; height:100%; box-sizing:border-box; display:flex; flex-direction:column; color:#d8d8d8; font-family:"SF Mono","JetBrains Mono",Consolas,"PingFang SC","Microsoft YaHei",monospace; overflow:hidden; }
+  .it-head { display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:11.5px; letter-spacing:0.05em; font-weight:500; color:#9c9c9c; white-space:nowrap; }
+  .it-quote { display:flex; align-items:baseline; gap:10px; font-variant-numeric:tabular-nums; }
+  .it-price { font-size:24px; letter-spacing:0.04em; }
+  .it-tabs { display:flex; gap:6px; flex:0 0 auto; }
+  .it-tab { padding:6px 13px; border-radius:9px; border:1px solid rgba(255,255,255,0.1); background:rgba(255,255,255,0.03); color:#7c7c7c; font:inherit; font-size:12px; letter-spacing:0.1em; cursor:pointer; }
+  .it-tab.active { background:#f0f0f0; color:#151515; border-color:#f0f0f0; font-weight:600; }
+  .it-body { flex:1 1 auto; min-height:0; width:100%; display:flex; flex-direction:column; margin-top:10px; }
+  .it-chart { flex:1 1 auto; min-height:0; width:100%; }
+  .it-foot { display:flex; justify-content:space-between; font-size:11px; color:#6e6e6e; letter-spacing:0.06em; white-space:nowrap; overflow:hidden; margin-top:4px; }
+
+  .st-wrap { flex:1 1 auto; width:100%; display:flex; align-items:center; justify-content:center; padding:6px 0; box-sizing:border-box; }
+  .st-box { width:100%; max-width:480px; border:1px solid rgba(255,255,255,0.1); background:rgba(255,255,255,0.025); border-radius:12px; padding:14px 16px; box-sizing:border-box; }
+  .st-head { display:flex; align-items:center; gap:8px; font-size:12px; letter-spacing:0.12em; font-weight:600; margin-bottom:8px; }
+  .st-err .st-head { color:#f07a6a; } .st-load .st-head { color:#9ec5fe; } .st-empty .st-head { color:#d5b76b; }
+  .st-sq { width:8px; height:8px; display:inline-block; background:currentColor; }
+  .st-msg { font-size:12px; line-height:1.55; color:#d2d2d2; word-break:break-word; overflow-wrap:anywhere; max-height:90px; overflow-y:auto; }
+  .st-hint { margin-top:6px; font-size:11px; line-height:1.45; color:#999; word-break:break-word; }
+  .st-btn { margin-top:12px; padding:5px 13px; border-radius:8px; border:none; background:#f0f0f0; color:#151515; font:inherit; font-size:12px; font-weight:600; cursor:pointer; }
+  .st-spin { width:13px; height:13px; border:2px solid rgba(158,197,254,0.25); border-top-color:#9ec5fe; border-radius:50%; display:inline-block; animation:wmspin 0.8s linear infinite; }
+  @keyframes wmspin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div id="it-root" style="width:100%;height:100%"></div>
+<script>
+(function () {
+  var chart = null, rafId = 0;
+  var TABS = [
+    { label: '上证', symbol: 'sh000001', name: '上证指数' },
+    { label: '深证', symbol: 'sz399001', name: '深证成指' },
+    { label: '恒生', symbol: 'hsi', name: '恒生指数' }
+  ];
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function ma(closes, n) {
+    return closes.map(function(_, i){
+      if (i < n - 1) return null;
+      var s = 0; for (var j = i - n + 1; j <= i; j++) s += closes[j];
+      return +(s / n).toFixed(2);
+    });
+  }
+  function fmt(n){ return Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+
+  function statusHtml(ctx, port) {
+    var meta = (ctx && ctx.meta) || {};
+    var err = (meta.portErrors || {})[port];
+    if (err) {
+      return '<div class="st-wrap"><div class="st-box st-err" data-testid="card-data-error">' +
+        '<div class="st-head"><span class="st-sq"></span><span>数据获取异常</span></div>' +
+        '<div class="st-msg">' + esc(err.message) + '</div>' +
+        (err.hint ? '<div class="st-hint">提示：' + esc(err.hint) + '</div>' : '') +
+        '<button type="button" class="st-btn" data-no-drag data-wm-retry>重新获取</button></div></div>';
+    }
+    var bound = !meta.boundPorts || meta.boundPorts.indexOf(port) >= 0;
+    if (!bound) {
+      return '<div class="st-wrap"><div class="st-box st-empty" data-testid="card-data-unbound"><div class="st-head"><span class="st-sq"></span><span>未接入数据</span></div><div class="st-msg">尚未配置指数数据接口。</div></div></div>';
+    }
+    if (meta.isFetching || !(ctx.data && ctx.data[port])) {
+      return '<div class="st-wrap"><div class="st-box st-load" data-testid="card-data-loading"><div class="st-head"><span class="st-spin"></span><span>正在加载指数数据…</span></div></div></div>';
+    }
+    return '<div class="st-wrap"><div class="st-box st-empty" data-testid="card-data-empty"><div class="st-head"><span class="st-sq"></span><span>暂无数据</span></div><div class="st-msg">接口未返回当前指数的数据记录。</div><button type="button" class="st-btn" data-no-drag data-wm-retry>刷新重试</button></div></div>';
+  }
+
+  function render(ctx) {
+    var params = (ctx && ctx.params) || {};
+    var symbol = String(params.symbol || 'sh000001');
+    var tabMeta = TABS.find(function(t){ return t.symbol === symbol; });
+    var label = tabMeta ? tabMeta.name : symbol;
+    var n = Number(params.n || 150);
+
+    var env = ctx && ctx.data && ctx.data.bars;
+    var rows = (env && env.rows && env.rows.length) ? env.rows.slice().filter(function(r){ return r && r.close !== undefined; }) : [];
+    rows.sort(function(a, b){ return String(a.date || '').localeCompare(String(b.date || '')); });
+    var hasData = rows.length > 0;
+
+    var last = hasData ? rows[rows.length - 1] : {};
+    var prev = rows.length > 1 ? rows[rows.length - 2] : last;
+    var pct = hasData ? (last.percent !== undefined && last.percent !== null ? Number(last.percent) : ((Number(last.close) - Number(prev.close)) / (Number(prev.close) || 1))) : 0;
+    var up = pct >= 0, col = up ? '#e24b3b' : '#2db572';
+
+    var w = ctx && ctx.size ? ctx.size.width : 800, h = ctx && ctx.size ? ctx.size.height : 380;
+    var narrow = w < 520 || h < 260;
+    var quoteHtml = hasData
+      ? '<span class="it-price" style="font-size:' + (narrow ? 17 : 24) + 'px;color:#ededed">' + fmt(last.close) + '</span><span style="color:' + col + ';font-size:13px;font-weight:600">' + (up ? '▲' : '▼') + Math.abs(pct * 100).toFixed(2) + '%</span>'
+      : '<span class="it-price" style="font-size:' + (narrow ? 17 : 24) + 'px;color:#666">—</span>';
+
+    var bodyHtml = hasData
+      ? '<div class="it-chart" id="it-chart"></div><div class="it-foot"><span>- - - MA20</span><span>' + String(rows[0].date || '').replace(/-/g, '.') + ' — ' + String(last.date || '').replace(/-/g, '.') + ' · ' + n + 'D</span></div>'
+      : statusHtml(ctx, 'bars');
+
+    if (!hasData && chart) { try { chart.dispose(); } catch(e){} chart = null; }
+
+    document.getElementById('it-root').innerHTML =
+      '<div class="it-wrap" style="padding:' + (narrow ? '14px 16px 10px' : '20px 24px 14px') + '">' +
+        '<div class="it-head">' +
+          '<div style="display:flex;align-items:center;gap:10px;min-width:0;overflow:hidden"><span style="overflow:hidden;text-overflow:ellipsis"><span style="color:#ef4438">■</span> ' + esc(label) + ' · DAILY</span></div>' +
+          '<div style="display:flex;align-items:center;gap:' + (narrow ? 8 : 16) + 'px;flex:0 0 auto">' +
+            '<div class="it-tabs">' + TABS.map(function(t){
+              return '<button type="button" class="it-tab' + (t.symbol === symbol ? ' active' : '') + '" data-sym="' + t.symbol + '" style="' + (narrow ? 'padding:5px 8px;font-size:11px' : '') + '">' + t.label + '</button>';
+            }).join('') + '</div>' +
+            '<div class="it-quote">' + quoteHtml + '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="it-body">' + bodyHtml + '</div>' +
+      '</div>';
+
+    document.querySelectorAll('[data-sym]').forEach(function(btn){
+      btn.addEventListener('click', function(){ WmWidget.setParam('symbol', btn.getAttribute('data-sym')); });
+    });
+    document.querySelectorAll('[data-wm-retry]').forEach(function(btn){
+      btn.addEventListener('click', function(e){ e.stopPropagation(); btn.textContent = '正在重试…'; WmWidget.retryData(); });
+    });
+
+    if (hasData) {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(function(){
+        var el = document.getElementById('it-chart');
+        if (!el || !window.echarts) return;
+        if (chart && chart.getDom() !== el) { try { chart.dispose(); } catch(e){} chart = null; }
+        if (!chart) chart = window.echarts.init(el, null, { renderer: 'canvas' });
+        var dates = [], ohlc = [], closes = [];
+        rows.forEach(function(r){ dates.push(String(r.date || '').slice(2)); ohlc.push([+r.open, +r.close, +r.low, +r.high]); closes.push(Number(r.close)); });
+        chart.setOption({
+          animation: false,
+          tooltip: { trigger: 'axis', axisPointer: { type: 'cross' }, backgroundColor: 'rgba(22,22,22,0.94)', borderColor: 'rgba(255,255,255,0.14)', textStyle: { color: '#ddd', fontSize: 11 } },
+          grid: { left: 8, right: 62, top: 14, bottom: 28 },
+          xAxis: { type: 'category', data: dates, axisLine: { lineStyle: { color: 'rgba(255,255,255,0.06)' } }, axisTick: { show: false }, axisLabel: { color: '#5f5f5f', fontSize: 10, hideOverlap: true } },
+          yAxis: { scale: true, position: 'right', axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: '#5f5f5f', fontSize: 10 }, splitLine: { lineStyle: { color: 'rgba(255,255,255,0.055)' } } },
+          series: [
+            { type: 'candlestick', data: ohlc, itemStyle: { color: 'rgba(217,72,54,0.28)', color0: 'rgba(40,169,110,0.28)', borderColor: '#d94836', borderColor0: '#28a96e' } },
+            { type: 'line', data: ma(closes, 20), symbol: 'none', smooth: true, lineStyle: { color: '#bdbdbd', width: 1.2, type: 'dotted' } }
+          ]
+        }, true);
+        chart.resize();
+      });
+    }
+  }
+
+  if (window.WmWidget) {
+    WmWidget.onData(render);
+    WmWidget.onCleanup(function(){ if (rafId) cancelAnimationFrame(rafId); if (chart) { try { chart.dispose(); } catch(e){} chart = null; } });
+  }
+})();
+</script>
+</body>
+</html>

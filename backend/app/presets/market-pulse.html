@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<script type="application/json" data-wm-manifest>
+{
+  "inputs": {},
+  "paramsSchema": {
+    "timeZone": { "type": "string", "label": "主时钟时区", "default": "Asia/Shanghai" },
+    "title": { "type": "string", "label": "标题", "default": "市场时钟" }
+  },
+  "defaultParams": { "timeZone": "Asia/Shanghai", "title": "市场时钟" },
+  "defaultBindings": {},
+  "defaultLayout": { "w": 6, "h": 8, "minW": 3, "minH": 5 }
+}
+</script>
+<style>
+  .gp-root { width:100%; height:100%; box-sizing:border-box; padding:18px 22px 18px; display:flex; flex-direction:column; color:#dcdcdc; font-family:Inter,"PingFang SC","Microsoft YaHei",system-ui,sans-serif; overflow:hidden; }
+  .gp-head { flex:0 0 auto; display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:11.5px; font-weight:500; letter-spacing:0.04em; color:#9c9c9c; white-space:nowrap; }
+  .gp-head-l { display:flex; align-items:center; gap:6px; }
+  .gp-tz { flex:0 0 auto; display:inline-flex; align-items:center; gap:5px; }
+  .gp-select { appearance:none; -webkit-appearance:none; font:inherit; font-size:10.5px; color:#b0b0b0; background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.1); border-radius:6px; padding:2px 6px; cursor:pointer; outline:none; transition:border-color .15s, background .15s; }
+  .gp-select:hover { background:rgba(255,255,255,0.09); border-color:rgba(255,255,255,0.2); color:#e0e0e0; }
+  .gp-select option { background:#1c1c1c; color:#e6e6e6; }
+  .gp-utc { font-size:10px; color:#6f6f6f; letter-spacing:0.02em; font-variant-numeric:tabular-nums; min-width:38px; text-align:right; }
+
+  .gp-hero { flex:1 1 auto; min-height:0; display:flex; flex-direction:column; justify-content:center; padding:8px 0; }
+  .gp-clock-row { display:flex; align-items:baseline; gap:6px; font-variant-numeric:tabular-nums; }
+  .gp-clock { font-size:52px; line-height:1; font-weight:600; letter-spacing:-0.035em; color:#ededed; font-family:Inter,-apple-system,"SF Pro Display",system-ui,sans-serif; }
+  .gp-sec { font-size:16px; font-weight:400; color:#777; font-family:"JetBrains Mono",Consolas,monospace; }
+  .gp-date { margin-top:10px; font-size:12px; color:#7d7d7d; letter-spacing:0.03em; }
+
+  .gp-mkts { flex:0 0 auto; border-top:1px solid rgba(255,255,255,0.07); padding-top:10px; display:flex; flex-direction:column; gap:9px; }
+  .gp-mkt { display:flex; align-items:center; justify-content:space-between; gap:8px; line-height:1.4; }
+  .gp-mkt-l { display:flex; align-items:baseline; gap:8px; min-width:0; }
+  .gp-mkt-name { font-size:12.5px; color:#d8d8d8; font-weight:500; white-space:nowrap; }
+  .gp-mkt-time { font-size:10.5px; color:#666; font-family:"JetBrains Mono",Consolas,monospace; font-variant-numeric:tabular-nums; }
+  .gp-status { display:inline-flex; align-items:center; gap:6px; font-size:11px; color:#a8a8a8; white-space:nowrap; }
+  .gp-dot { width:5px; height:5px; border-radius:50%; background:#555; flex:0 0 auto; }
+  .gp-dot.on { background:#2bd475; box-shadow:0 0 6px rgba(43,212,117,0.4); }
+  .gp-dot.lunch { background:#d9a441; }
+</style>
+</head>
+<body>
+<div id="gp-root" class="gp-root">
+  <div class="gp-head">
+    <span class="gp-head-l"><span style="color:#ef4438">■</span> <span id="gp-title">市场时钟</span></span>
+    <div class="gp-tz">
+      <select class="gp-select" id="gp-select" data-no-drag aria-label="切换时区"></select>
+      <span class="gp-utc" id="gp-utc">UTC+8</span>
+    </div>
+  </div>
+  <div class="gp-hero">
+    <div class="gp-clock-row"><span class="gp-clock" id="gp-clock">--:--</span><span class="gp-sec" id="gp-sec">--</span></div>
+    <div class="gp-date" id="gp-date"></div>
+  </div>
+  <div class="gp-mkts" id="gp-mkts"></div>
+</div>
+<script>
+(function () {
+  var EXCHANGES = [
+    { name: '上交所', tz: 'Asia/Shanghai', sessions: [[570, 690], [780, 900]] },
+    { name: '港交所', tz: 'Asia/Hong_Kong', sessions: [[570, 720], [780, 960]] },
+    { name: '纽交所', tz: 'America/New_York', sessions: [[570, 960]] }
+  ];
+  var WD = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 0 };
+  var ZONES = [
+    { tz: 'Asia/Shanghai', name: '北京' },
+    { tz: 'Asia/Hong_Kong', name: '香港' },
+    { tz: 'Asia/Tokyo', name: '东京' },
+    { tz: 'Asia/Singapore', name: '新加坡' },
+    { tz: 'Asia/Seoul', name: '首尔' },
+    { tz: 'Asia/Taipei', name: '台北' },
+    { tz: 'Europe/London', name: '伦敦' },
+    { tz: 'Europe/Berlin', name: '柏林' },
+    { tz: 'America/New_York', name: '纽约' },
+    { tz: 'America/Chicago', name: '芝加哥' },
+    { tz: 'America/Los_Angeles', name: '洛杉矶' },
+    { tz: 'Australia/Sydney', name: '悉尼' }
+  ];
+  var selectEl = document.getElementById('gp-select');
+  var optionBuiltFor = '';
+  function syncOptions(tz) {
+    var opts = ZONES.slice();
+    if (tz && !opts.some(function (z) { return z.tz === tz; })) {
+      opts.unshift({ tz: tz, name: tz.split('/').pop().replace(/_/g, ' ') });
+    }
+    var sig = opts.map(function (z) { return z.tz; }).join('|');
+    if (optionBuiltFor !== sig) {
+      selectEl.innerHTML = '';
+      opts.forEach(function (z) {
+        var op = document.createElement('option');
+        op.value = z.tz;
+        op.textContent = z.name;
+        selectEl.appendChild(op);
+      });
+      optionBuiltFor = sig;
+    }
+    if (selectEl.value !== tz) selectEl.value = tz;
+  }
+  selectEl.addEventListener('change', function (ev) {
+    ev.stopPropagation();
+    var tz = selectEl.value;
+    currentTz = tz;
+    if (window.WmWidget) WmWidget.setParam('timeZone', tz);
+    tick();
+  });
+  selectEl.addEventListener('mousedown', function (ev) { ev.stopPropagation(); });
+
+  var fmtCache = {};
+  function getFmt(tz, second) {
+    var key = tz + (second ? '|s' : '');
+    if (!fmtCache[key]) {
+      var opt = { timeZone: tz, hour12: false, weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' };
+      if (second) opt.second = '2-digit';
+      fmtCache[key] = new Intl.DateTimeFormat('en-US', opt);
+    }
+    return fmtCache[key];
+  }
+  function partsAt(tz, ms, withSec) {
+    var out = {};
+    var arr = getFmt(tz, withSec).formatToParts(new Date(ms));
+    for (var i = 0; i < arr.length; i++) {
+      var p = arr[i];
+      if (p.type !== 'literal') out[p.type] = p.value;
+    }
+    var hr = Number(out.hour);
+    if (hr === 24) hr = 0;
+    return { wd: WD[out.weekday] || 0, min: hr * 60 + Number(out.minute), sec: Number(out.second || 0) };
+  }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+
+  function statusOf(ex, nowMs) {
+    var p = partsAt(ex.tz, nowMs, false);
+    if (p.wd === 0 || p.wd === 6) return { label: '休市', cls: '' };
+    for (var i = 0; i < ex.sessions.length; i++) {
+      if (p.min >= ex.sessions[i][0] && p.min < ex.sessions[i][1]) return { label: '交易中', cls: 'on' };
+    }
+    if (ex.sessions.length > 1 && p.min > ex.sessions[0][1] && p.min < ex.sessions[ex.sessions.length - 1][0]) {
+      return { label: '午间休市', cls: 'lunch' };
+    }
+    return { label: '已收盘', cls: '' };
+  }
+
+  var currentTz = 'Asia/Shanghai';
+  var mktsEl = document.getElementById('gp-mkts');
+  var rows = EXCHANGES.map(function (ex) {
+    var row = document.createElement('div');
+    row.className = 'gp-mkt';
+    var l = document.createElement('div');
+    l.className = 'gp-mkt-l';
+    var nm = document.createElement('span');
+    nm.className = 'gp-mkt-name';
+    nm.textContent = ex.name;
+    var tm = document.createElement('span');
+    tm.className = 'gp-mkt-time';
+    l.appendChild(nm); l.appendChild(tm);
+    var st = document.createElement('span');
+    st.className = 'gp-status';
+    var dot = document.createElement('i');
+    dot.className = 'gp-dot';
+    var txt = document.createElement('span');
+    st.appendChild(dot); st.appendChild(txt);
+    row.appendChild(l); row.appendChild(st);
+    mktsEl.appendChild(row);
+    return { tm: tm, dot: dot, txt: txt, ex: ex };
+  });
+
+  function offsetLabel(tz, nowMs) {
+    try {
+      var arr = new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'shortOffset' }).formatToParts(new Date(nowMs));
+      for (var i = 0; i < arr.length; i++) {
+        if (arr[i].type === 'timeZoneName') return arr[i].value.replace('GMT', 'UTC');
+      }
+    } catch (e) {}
+    return tz;
+  }
+
+  function tick() {
+    var now = Date.now();
+    var p = partsAt(currentTz, now, true);
+    document.getElementById('gp-clock').textContent = pad(Math.floor(p.min / 60)) + ':' + pad(p.min % 60);
+    document.getElementById('gp-sec').textContent = ':' + pad(p.sec);
+
+    syncOptions(currentTz);
+    document.getElementById('gp-utc').textContent = offsetLabel(currentTz, now);
+
+    var dfmt = new Intl.DateTimeFormat('zh-CN', { timeZone: currentTz, month: 'long', day: 'numeric', weekday: 'short' });
+    var dtTxt = dfmt.format(new Date(now));
+    var idxW = dtTxt.indexOf('周');
+    document.getElementById('gp-date').textContent = idxW > 0 ? (dtTxt.slice(0, idxW) + ' · ' + dtTxt.slice(idxW)) : dtTxt;
+
+    rows.forEach(function (r) {
+      var lp = partsAt(r.ex.tz, now, false);
+      r.tm.textContent = pad(Math.floor(lp.min / 60)) + ':' + pad(lp.min % 60);
+      var st = statusOf(r.ex, now);
+      r.txt.textContent = st.label;
+      r.dot.className = 'gp-dot' + (st.cls ? ' ' + st.cls : '');
+    });
+  }
+
+  var timer = null;
+  function render(ctx) {
+    var p = (ctx && ctx.params) || {};
+    if (p.timeZone && typeof p.timeZone === 'string') currentTz = p.timeZone;
+    document.getElementById('gp-title').textContent = String(p.title || '市场时钟').split('//').pop().trim();
+    tick();
+    if (!timer) {
+      timer = setInterval(tick, 1000);
+      if (window.WmWidget) {
+        WmWidget.onCleanup(function () { if (timer) { clearInterval(timer); timer = null; } });
+      }
+    }
+  }
+  if (window.WmWidget) WmWidget.onData(render);
+  else render(null);
+})();
+</script>
+</body>
+</html>
