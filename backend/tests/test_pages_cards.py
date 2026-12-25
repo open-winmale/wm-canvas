@@ -7,7 +7,7 @@ from app.db.models import Placement
 def test_seed_instances_are_independent_and_db_forbids_sharing(client):
     c, SessionLocal = client
     pages = c.get("/api/pages").json()
-    assert len(pages) == 2
+    assert len(pages) == 3
     assert pages[0]["id"] == "page-main"
 
     p1 = c.get("/api/pages/page-main").json()

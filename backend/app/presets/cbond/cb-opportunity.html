@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<script type="application/json" data-wm-manifest>
+{
+  "inputs": {
+    "quotes": { "label": "转债快照", "shape": "table", "requiredFields": ["bondCode", "bondName", "bondPrice"] }
+  },
+  "paramsSchema": {
+    "minSize": { "type": "number", "label": "最小剩余规模(亿)", "default": 0 },
+    "topN": { "type": "number", "label": "榜单条数", "default": 12 }
+  },
+  "defaultParams": { "minSize": 0, "topN": 12 },
+  "defaultBindings": {
+    "quotes": {
+      "type": "query",
+      "refreshIntervalSec": 300,
+      "query": { "sourceType": "wmshare", "mode": "api", "operation": "cbond.latest_quotes", "args": {} }
+    }
+  },
+  "defaultLayout": { "w": 12, "h": 12, "minW": 6, "minH": 8 }
+}
+</script>
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#141414;font-family:-apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:#d8d8d8}
+.card{position:relative;width:100%;height:100%;box-sizing:border-box;display:flex;flex-direction:column;padding:12px 14px;gap:7px}
+.hd{display:flex;align-items:center;gap:6px;flex:0 0 auto}
+.sq{color:#ef4438;font-size:9px;line-height:1}
+.tt{font-size:11.5px;letter-spacing:.04em;color:#9c9c9c;font-weight:500}
+.rt{margin-left:auto;font-size:10px;color:#5f5f5f}
+.bar{display:flex;align-items:center;gap:5px;flex:0 0 auto;flex-wrap:wrap}
+.chip{font-size:10.5px;color:#8f8f8f;border:1px solid rgba(255,255,255,.10);border-radius:10px;padding:2px 9px;cursor:pointer;background:rgba(255,255,255,.02);white-space:nowrap}
+.chip:hover{color:#d0d0d0;border-color:rgba(255,255,255,.2)}
+.chip.on{color:#e8e8e8;border-color:rgba(239,68,56,.5);background:rgba(239,68,56,.12)}
+.cnt{margin-left:auto;font-size:10px;color:#6d6d6d;white-space:nowrap}
+.list{flex:1 1 auto;min-height:0;overflow:auto}
+.lb{display:flex;gap:6px;font-size:9.5px;color:#565656;padding-bottom:4px;border-bottom:1px solid rgba(255,255,255,.09);flex:0 0 auto}
+.row{display:flex;align-items:center;gap:6px;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.045);font-variant-numeric:tabular-nums}
+.rk{width:16px;flex:0 0 auto;font-size:9.5px;color:#565656;text-align:right}
+.nm{flex:1 1 auto;min-width:0;overflow:hidden}
+.n1{font-size:11px;color:#dedede;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.n1 b{font-weight:600;font-size:11px;color:#e8b0a8;margin-left:5px}
+.n2{font-size:9.5px;color:#5f5f5f;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v{flex:0 0 auto;width:50px;text-align:right;font-size:11px}
+.v2{flex:0 0 auto;width:50px;text-align:right;font-size:10.5px;color:#a8a8a8}
+.v3{flex:0 0 auto;width:46px;text-align:right;font-size:10.5px;color:#9a9a9a}
+.lb .nm,.lb .v,.lb .v2,.lb .v3{font-size:9.5px;color:#565656;text-align:right}
+.lb .nm{text-align:left}
+.tag{display:inline-block;font-size:9px;padding:0 4px;border-radius:3px;border:1px solid rgba(255,255,255,.12);color:#9a9a9a;margin-right:4px}
+.tag.hot{color:#e8786b;border-color:rgba(226,75,59,.4);background:rgba(226,75,59,.08)}
+.up{color:#e24b3b}
+.dn{color:#2db572}
+.dim{color:#6a6a6a}
+.note{flex:0 0 auto;font-size:9.5px;color:#5f5f5f;line-height:1.45;border-top:1px solid rgba(255,255,255,.06);padding-top:5px}
+.state{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(20,20,20,.94);border-radius:8px}
+.st-box{max-width:100%;max-height:100%;overflow:auto;border:1px solid var(--bd);background:var(--bg);border-radius:8px;padding:10px 12px;font-size:11px;line-height:1.55;color:var(--fg)}
+.st-t{font-size:11.5px;font-weight:600;margin-bottom:6px;color:#e8e8e8}
+.st-m{white-space:pre-wrap;word-break:break-word}
+.st-h{margin-top:6px;color:#8a8a8a;white-space:pre-wrap;word-break:break-word}
+.st-btn{margin-top:9px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:#dcdcdc;border-radius:5px;padding:4px 10px;font-size:10.5px;cursor:pointer}
+.st-btn:hover{background:rgba(255,255,255,.14)}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="hd"><span class="sq">■</span><span class="tt">转债机会雷达</span><span class="rt" id="asof"></span></div>
+  <div class="bar"><div id="chips" style="display:flex;gap:5px;flex-wrap:wrap"></div><div class="cnt" id="cnt"></div></div>
+  <div class="lb"><span class="rk"></span><span class="nm">转债 / 综合分</span><span class="v">债价</span><span class="v2">溢价率</span><span class="v3">双低值</span><span class="v3">剩余</span></div>
+  <div class="list" id="list"></div>
+  <div class="note" id="note">综合分 = 双低(40) + 折价(20) + 债底保护(20) + 规模(10) + 正股动能(10)；分越高越偏「下有债底、上有弹性」的可转债配置/套利标的。</div>
+  <div class="state" id="state" style="display:none"></div>
+</div>
+<script>
+(function(){
+  var W = window.WmWidget;
+  var PORT = 'quotes';
+  var $ = function(id){ return document.getElementById(id); };
+  var stateEl = $('state');
+  var GREY = { bd:'rgba(255,255,255,.10)', bg:'rgba(255,255,255,.03)', fg:'#9a9a9a' };
+  var RED  = { bd:'rgba(239,68,56,.38)', bg:'rgba(239,68,56,.07)', fg:'#e5a9a3' };
+  var view = { tab:'score', topN:12, minSize:0 };
+  var rows = [];
+
+  function num(v){ return typeof v === 'number' && isFinite(v); }
+  function esc(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  function hideState(){ stateEl.style.display = 'none'; stateEl.innerHTML = ''; }
+  function showState(o){
+    stateEl.style.display = 'flex';
+    stateEl.setAttribute('data-testid', o.testid);
+    var btn = o.retry ? '<button class="st-btn" id="retryBtn">重新获取</button>' : '';
+    stateEl.innerHTML = '<div class="st-box" style="--bd:' + o.bd + ';--bg:' + o.bg + ';--fg:' + o.fg + '">'
+      + '<div class="st-t">' + esc(o.title) + '</div>'
+      + (o.msg ? '<div class="st-m">' + esc(o.msg) + '</div>' : '')
+      + (o.hint ? '<div class="st-h">' + esc(o.hint) + '</div>' : '')
+      + btn + '</div>';
+    var b = document.getElementById('retryBtn');
+    if (b) { b.addEventListener('click', function(e){ e.stopPropagation(); b.textContent = '正在重试…'; b.disabled = true; W.retryData(); }); }
+  }
+
+  var TABS = [
+    { k:'score', t:'综合机会' },
+    { k:'dblow', t:'双低债性' },
+    { k:'disc',  t:'折价套利' },
+    { k:'floor', t:'债底防守' }
+  ];
+
+  function prep(r){
+    var price = num(r.bondPrice) ? r.bondPrice : null;
+    if (price == null || price <= 0) return null;
+    var prem = null;
+    if (num(r.premiumRatio)) prem = Math.abs(r.premiumRatio) <= 1.5 ? r.premiumRatio * 100 : r.premiumRatio;
+    else if (num(r.transferValue) && r.transferValue > 0) prem = (price / r.transferValue - 1) * 100;
+    var size = num(r.remainSize) ? (Math.abs(r.remainSize) >= 1e6 ? r.remainSize / 1e8 : r.remainSize) : null;
+    var floor = (num(r.bondFloor) && r.bondFloor > 0) ? r.bondFloor : null;
+    var gap = (floor != null) ? (price - floor) / floor : null;
+    var s20 = null;
+    if (num(r.stockChg20d)) s20 = Math.abs(r.stockChg20d) <= 1.5 ? r.stockChg20d * 100 : r.stockChg20d;
+    var x = {
+      code: r.bondCode || '', name: r.bondName || '', stock: r.stockName || '',
+      price: price, prem: prem, size: size, floorGap: gap, s20: s20,
+      dblow: prem == null ? null : price + prem,
+      rating: r.bondRating || r.newestRating || ''
+    };
+    var sc = scoreOf(x);
+    x.score = sc.s;
+    x.tags = sc.tags;
+    return x;
+  }
+
+  function scoreOf(x){
+    var s = 0, tags = [];
+    if (x.dblow != null) s += Math.max(0, Math.min(40, (200 - x.dblow) * 0.5));
+    if (x.prem != null && x.prem < 0) { s += Math.min(20, -x.prem); tags.push('折价'); }
+    if (x.floorGap != null) {
+      if (x.floorGap <= 0.05) { s += 20; tags.push('贴近债底'); }
+      else if (x.floorGap <= 0.15) { s += 12; tags.push('债底保护'); }
+      else if (x.floorGap <= 0.30) s += 6;
+    }
+    if (x.size != null) {
+      if (x.size < 3) { s += 10; tags.push('小盘'); }
+      else if (x.size < 8) s += 7;
+      else if (x.size < 15) s += 4;
+      else s += 1;
+    }
+    if (x.s20 != null) {
+      if (x.s20 >= 20) { s += 10; tags.push('正股强'); }
+      else if (x.s20 >= 10) { s += 7; tags.push('正股偏强'); }
+      else if (x.s20 > 0) s += 4;
+    }
+    return { s: Math.round(s), tags: tags };
+  }
+
+  function renderChips(){
+    var html = '';
+    for (var i = 0; i < TABS.length; i++) {
+      html += '<span class="chip' + (view.tab === TABS[i].k ? ' on' : '') + '" data-no-drag data-k="' + TABS[i].k + '">' + TABS[i].t + '</span>';
+    }
+    $('chips').innerHTML = html;
+  }
+  $('chips').addEventListener('click', function(e){
+    var t = e.target;
+    var k = t && t.getAttribute ? t.getAttribute('data-k') : null;
+    if (!k) return;
+    view.tab = k;
+    renderChips();
+    renderList();
+  });
+
+  function pick(){
+    var list = rows.slice();
+    if (view.minSize > 0) list = list.filter(function(x){ return x.size != null && x.size >= view.minSize; });
+    if (view.tab === 'dblow') {
+      list = list.filter(function(x){ return x.dblow != null; }).sort(function(a, b){ return a.dblow - b.dblow; });
+      $('note').innerHTML = '双低值 = 债价 + 转股溢价率(%)，数值越低代表「价格便宜 + 溢价低」，是最经典的转债债性筛选口径。';
+    } else if (view.tab === 'disc') {
+      list = list.filter(function(x){ return x.prem != null && x.prem < 0; }).sort(function(a, b){ return a.prem - b.prem; });
+      $('note').innerHTML = '转股溢价率为负 = 转债比正股便宜，存在转股套利空间；需注意流动性、正股流动性与次日 T+1 风险。';
+    } else if (view.tab === 'floor') {
+      list = list.filter(function(x){ return x.floorGap != null; }).sort(function(a, b){ return a.floorGap - b.floorGap; });
+      $('note').innerHTML = '按「债价距纯债价值(债底)的溢价幅度」升序，越靠前下跌保护越厚，适合弱市防守配置。';
+    } else {
+      list = list.sort(function(a, b){ return b.score - a.score; });
+      $('note').innerHTML = '综合分 = 双低(40) + 折价(20) + 债底保护(20) + 规模(10) + 正股动能(10)；分越高越偏「下有债底、上有弹性」的配置/套利标的。';
+    }
+    return list.slice(0, view.topN);
+  }
+
+  function renderList(){
+    if (!rows.length) return;
+    var list = pick();
+    if (!list.length) {
+      $('list').innerHTML = '<div style="font-size:10.5px;color:#6a6a6a;padding:8px 0">当前口径下无符合条件的转债</div>';
+      $('cnt').textContent = '';
+      return;
+    }
+    var html = '';
+    for (var i = 0; i < list.length; i++) {
+      var x = list[i];
+      var tags = '';
+      for (var j = 0; j < x.tags.length && j < 3; j++) tags += '<span class="tag hot">' + esc(x.tags[j]) + '</span>';
+      html += '<div class="row">'
+        + '<span class="rk">' + (i + 1) + '</span>'
+        + '<div class="nm">'
+        +   '<div class="n1" title="' + esc(x.name + ' ' + x.code) + '">' + esc(x.name) + '<b>' + x.score + '</b></div>'
+        +   '<div class="n2">' + esc(x.code) + (x.stock ? ' · ' + esc(x.stock) : '') + (x.rating ? ' · ' + esc(x.rating) : '') + (tags ? '　' + tags : '') + '</div>'
+        + '</div>'
+        + '<span class="v">' + x.price.toFixed(2) + '</span>'
+        + '<span class="v2 ' + (x.prem != null && x.prem < 0 ? 'up' : '') + '">' + (x.prem == null ? '—' : x.prem.toFixed(1) + '%') + '</span>'
+        + '<span class="v3">' + (x.dblow == null ? '—' : x.dblow.toFixed(1)) + '</span>'
+        + '<span class="v3">' + (x.size == null ? '—' : x.size.toFixed(1) + '亿') + '</span>'
+        + '</div>';
+    }
+    $('list').innerHTML = html;
+    $('cnt').textContent = '命中 ' + list.length + ' / ' + rows.length;
+  }
+
+  W.onData(function(ctx){
+    var env = ctx.data && ctx.data[PORT];
+    var err = ctx.meta && ctx.meta.portErrors && ctx.meta.portErrors[PORT];
+    if (ctx.params) {
+      if (num(ctx.params.topN) && ctx.params.topN > 0) view.topN = ctx.params.topN;
+      if (num(ctx.params.minSize)) view.minSize = ctx.params.minSize;
+    }
+    if (err) {
+      showState({ testid:'card-data-error', title:'数据获取异常', msg:(err.message || '未知错误'), hint:(err.hint || ''), bd:RED.bd, bg:RED.bg, fg:RED.fg, retry:true });
+      return;
+    }
+    var rws = env && env.rows;
+    if (!env) {
+      var bound = ctx.meta && ctx.meta.boundPorts && ctx.meta.boundPorts.indexOf(PORT) >= 0;
+      if (!bound) showState({ testid:'card-data-unbound', title:'尚未绑定数据接口', msg:'端口 quotes → cbond.latest_quotes', bd:GREY.bd, bg:GREY.bg, fg:GREY.fg });
+      else showState({ testid:'card-data-loading', title:'正在获取实时数据…', msg:'正在拉取全市场转债快照', bd:GREY.bd, bg:GREY.bg, fg:GREY.fg });
+      return;
+    }
+    if (!rws || !rws.length) {
+      showState({ testid:'card-data-empty', title:'暂无数据', msg:'接口正常返回 0 条转债快照', bd:GREY.bd, bg:GREY.bg, fg:GREY.fg, retry:true });
+      return;
+    }
+    var built = [];
+    for (var i = 0; i < rws.length; i++) {
+      var x = prep(rws[i]);
+      if (x) built.push(x);
+    }
+    if (!built.length) {
+      showState({ testid:'card-data-empty', title:'暂无数据', msg:'快照中缺少有效债价字段', bd:GREY.bd, bg:GREY.bg, fg:GREY.fg, retry:true });
+      return;
+    }
+    hideState();
+    rows = built;
+    renderChips();
+    renderList();
+    var asof = (env.meta && env.meta.dataAsOf) || (rws[0] && rws[0].asOf) || '';
+    $('asof').textContent = asof ? '数据日 ' + String(asof).slice(0, 10) : '';
+  });
+})();
+</script>
+</body>
+</html>

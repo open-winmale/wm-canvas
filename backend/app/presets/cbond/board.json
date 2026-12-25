@@ -1,0 +1,640 @@
+{
+  "page": {
+    "id": "page-cbond",
+    "name": "转债",
+    "description": "",
+    "icon": "layout-dashboard",
+    "theme": "dark-cards",
+    "gridConfig": {
+      "cols": 24,
+      "rowHeight": 28,
+      "marginX": 20,
+      "marginY": 18,
+      "paddingX": 16,
+      "paddingY": 16
+    },
+    "context": {}
+  },
+  "cards": [
+    {
+      "cardId": "card-cb-quote",
+      "placementId": "plc-cb-quote",
+      "name": "转债行情与估值",
+      "description": "单只转债日K+成交量，叠加转股溢价率与转股价值历史，可切换代码与天数",
+      "htmlFile": "cb-quote.html",
+      "manifest": {
+        "inputs": {
+          "bars": {
+            "label": "转债日线",
+            "shape": "table",
+            "requiredFields": [
+              "date",
+              "open",
+              "high",
+              "low",
+              "close"
+            ]
+          },
+          "hist": {
+            "label": "估值历史",
+            "shape": "table"
+          }
+        },
+        "paramsSchema": {
+          "symbol": {
+            "type": "string",
+            "label": "转债代码",
+            "default": "127061"
+          },
+          "n": {
+            "type": "number",
+            "label": "天数",
+            "default": 120
+          }
+        },
+        "defaultParams": {
+          "symbol": "127061",
+          "n": 120
+        },
+        "defaultBindings": {
+          "bars": {
+            "type": "query",
+            "refreshIntervalSec": 60,
+            "query": {
+              "sourceType": "wmshare",
+              "mode": "api",
+              "operation": "cbond.bars",
+              "args": {
+                "symbol": {
+                  "$param": "symbol"
+                },
+                "n": {
+                  "$param": "n"
+                }
+              }
+            }
+          },
+          "hist": {
+            "type": "query",
+            "refreshIntervalSec": 300,
+            "query": {
+              "sourceType": "wmshare",
+              "mode": "api",
+              "operation": "cbond.history",
+              "args": {
+                "symbol": {
+                  "$param": "symbol"
+                },
+                "n": {
+                  "$param": "n"
+                }
+              }
+            }
+          }
+        },
+        "defaultLayout": {
+          "w": 12,
+          "h": 18,
+          "minW": 6,
+          "minH": 10
+        }
+      },
+      "params": {
+        "symbol": "113691",
+        "n": 120
+      },
+      "bindings": {
+        "bars": {
+          "type": "query",
+          "refreshIntervalSec": 60,
+          "query": {
+            "sourceType": "wmshare",
+            "mode": "api",
+            "operation": "cbond.bars",
+            "args": {
+              "symbol": {
+                "$param": "symbol"
+              },
+              "n": {
+                "$param": "n"
+              }
+            }
+          }
+        },
+        "hist": {
+          "type": "query",
+          "refreshIntervalSec": 300,
+          "query": {
+            "sourceType": "wmshare",
+            "mode": "api",
+            "operation": "cbond.history",
+            "args": {
+              "symbol": {
+                "$param": "symbol"
+              },
+              "n": {
+                "$param": "n"
+              }
+            }
+          }
+        }
+      },
+      "defaultLayout": {
+        "w": 12,
+        "h": 18,
+        "minW": 6,
+        "minH": 10
+      },
+      "placement": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 16,
+        "minW": 6,
+        "minH": 10,
+        "locked": false
+      }
+    },
+    {
+      "cardId": "card-cb-event-radar",
+      "placementId": "plc-cb-event-radar",
+      "name": "条款事件雷达",
+      "description": "近 N 日转债条款公告事件流：下修/不下修/强赎/回售等，按类型筛选，含债券与正股名称及公告标题",
+      "htmlFile": "cb-event-radar.html",
+      "manifest": {
+        "inputs": {
+          "events": {
+            "label": "条款事件",
+            "shape": "table",
+            "requiredFields": [
+              "announce_date",
+              "deal_type"
+            ]
+          }
+        },
+        "paramsSchema": {
+          "days": {
+            "type": "number",
+            "label": "回看天数",
+            "default": 7
+          }
+        },
+        "defaultParams": {
+          "days": 7
+        },
+        "defaultBindings": {
+          "events": {
+            "type": "query",
+            "refreshIntervalSec": 600,
+            "query": {
+              "sourceType": "wmshare",
+              "mode": "catalog",
+              "operation": "cbond.event_list",
+              "args": {}
+            }
+          }
+        },
+        "defaultLayout": {
+          "w": 12,
+          "h": 12,
+          "minW": 6,
+          "minH": 8
+        }
+      },
+      "params": {
+        "days": 7
+      },
+      "bindings": {
+        "events": {
+          "type": "query",
+          "refreshIntervalSec": 600,
+          "query": {
+            "sourceType": "wmshare",
+            "mode": "catalog",
+            "operation": "cbond.event_list",
+            "args": {}
+          }
+        }
+      },
+      "defaultLayout": {
+        "w": 12,
+        "h": 12,
+        "minW": 6,
+        "minH": 8
+      },
+      "placement": {
+        "x": 12,
+        "y": 0,
+        "w": 8,
+        "h": 8,
+        "minW": 6,
+        "minH": 8,
+        "locked": false
+      }
+    },
+    {
+      "cardId": "card-cb-market-temp",
+      "placementId": "plc-cb-market-temp",
+      "name": "转债市场温度",
+      "description": "全市场转债横截面：只数/价格中位数/溢价率中位数/折价只数",
+      "htmlFile": "cb-market-temp.html",
+      "manifest": {
+        "inputs": {
+          "market": {
+            "label": "转债市场截面",
+            "shape": "object"
+          }
+        },
+        "paramsSchema": {},
+        "defaultParams": {},
+        "defaultBindings": {
+          "market": {
+            "type": "query",
+            "refreshIntervalSec": 300,
+            "query": {
+              "sourceType": "wmshare",
+              "mode": "api",
+              "operation": "cbond.market",
+              "args": {}
+            }
+          }
+        },
+        "defaultLayout": {
+          "w": 6,
+          "h": 24,
+          "minW": 4,
+          "minH": 8
+        }
+      },
+      "params": {},
+      "bindings": {
+        "market": {
+          "type": "query",
+          "refreshIntervalSec": 300,
+          "query": {
+            "sourceType": "wmshare",
+            "mode": "api",
+            "operation": "cbond.market",
+            "args": {}
+          }
+        }
+      },
+      "defaultLayout": {
+        "w": 6,
+        "h": 24,
+        "minW": 4,
+        "minH": 8
+      },
+      "placement": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 8,
+        "minW": 4,
+        "minH": 8,
+        "locked": false
+      }
+    },
+    {
+      "cardId": "card-cb-breadth",
+      "placementId": "plc-cb-breadth",
+      "name": "今日大盘温度",
+      "description": "全市场广度与涨跌停情绪：regime 判定、涨跌家数、封板率/晋级率、昨涨停溢价、成交额、MA20 上方占比、60 日新高新低、近 20 日上涨占比分布",
+      "htmlFile": "cb-breadth.html",
+      "manifest": {
+        "inputs": {
+          "breadth": {
+            "label": "市场广度",
+            "shape": "table",
+            "requiredFields": [
+              "date",
+              "up",
+              "down",
+              "regime"
+            ]
+          }
+        },
+        "paramsSchema": {},
+        "defaultParams": {},
+        "defaultBindings": {
+          "breadth": {
+            "type": "query",
+            "refreshIntervalSec": 300,
+            "query": {
+              "sourceType": "wmshare",
+              "mode": "catalog",
+              "operation": "board.market_breadth",
+              "args": {
+                "limit": 30
+              }
+            }
+          }
+        },
+        "defaultLayout": {
+          "w": 12,
+          "h": 12,
+          "minW": 6,
+          "minH": 8
+        }
+      },
+      "params": {},
+      "bindings": {
+        "breadth": {
+          "type": "query",
+          "refreshIntervalSec": 300,
+          "query": {
+            "sourceType": "wmshare",
+            "mode": "catalog",
+            "operation": "board.market_breadth",
+            "args": {
+              "limit": 30
+            }
+          }
+        }
+      },
+      "defaultLayout": {
+        "w": 12,
+        "h": 12,
+        "minW": 6,
+        "minH": 8
+      },
+      "placement": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8,
+        "minW": 6,
+        "minH": 8,
+        "locked": false
+      }
+    },
+    {
+      "cardId": "card-cb-terms",
+      "placementId": "plc-cb-terms",
+      "name": "转债条款与事件",
+      "description": "单只转债条款档案（评级/担保/下修·强赎·回售原文）与条款事件时间线",
+      "htmlFile": "cb-terms.html",
+      "manifest": {
+        "inputs": {
+          "terms": {
+            "label": "条款档案",
+            "shape": "object"
+          },
+          "events": {
+            "label": "条款事件",
+            "shape": "table"
+          }
+        },
+        "paramsSchema": {
+          "symbol": {
+            "type": "string",
+            "label": "转债代码",
+            "default": "127061"
+          }
+        },
+        "defaultParams": {
+          "symbol": "127061"
+        },
+        "defaultBindings": {
+          "terms": {
+            "type": "query",
+            "refreshIntervalSec": 3600,
+            "query": {
+              "sourceType": "wmshare",
+              "mode": "api",
+              "operation": "cbond.terms",
+              "args": {
+                "symbol": {
+                  "$param": "symbol"
+                }
+              }
+            }
+          },
+          "events": {
+            "type": "query",
+            "refreshIntervalSec": 1800,
+            "query": {
+              "sourceType": "wmshare",
+              "mode": "api",
+              "operation": "cbond.query",
+              "args": {
+                "symbol": {
+                  "$param": "symbol"
+                },
+                "limit": 15
+              }
+            }
+          }
+        },
+        "defaultLayout": {
+          "w": 12,
+          "h": 15,
+          "minW": 6,
+          "minH": 8
+        }
+      },
+      "params": {
+        "symbol": "127061"
+      },
+      "bindings": {
+        "terms": {
+          "type": "query",
+          "refreshIntervalSec": 3600,
+          "query": {
+            "sourceType": "wmshare",
+            "mode": "api",
+            "operation": "cbond.terms",
+            "args": {
+              "symbol": {
+                "$param": "symbol"
+              }
+            }
+          }
+        },
+        "events": {
+          "type": "query",
+          "refreshIntervalSec": 1800,
+          "query": {
+            "sourceType": "wmshare",
+            "mode": "api",
+            "operation": "cbond.query",
+            "args": {
+              "symbol": {
+                "$param": "symbol"
+              },
+              "limit": 15
+            }
+          }
+        }
+      },
+      "defaultLayout": {
+        "w": 12,
+        "h": 15,
+        "minW": 6,
+        "minH": 8
+      },
+      "placement": {
+        "x": 0,
+        "y": 16,
+        "w": 10,
+        "h": 10,
+        "minW": 6,
+        "minH": 8,
+        "locked": false
+      }
+    },
+    {
+      "cardId": "card-cb-snapshot",
+      "placementId": "plc-cb-snapshot",
+      "name": "全市场转债快照",
+      "description": "全市场转债快照：价格/涨跌/溢价率/双低/转股价值，支持搜索、筛选、排序",
+      "htmlFile": "cb-snapshot.html",
+      "manifest": {
+        "inputs": {
+          "quotes": {
+            "label": "转债快照",
+            "shape": "table",
+            "requiredFields": [
+              "bondCode",
+              "bondName",
+              "bondPrice"
+            ]
+          }
+        },
+        "paramsSchema": {},
+        "defaultParams": {},
+        "defaultBindings": {
+          "quotes": {
+            "type": "query",
+            "refreshIntervalSec": 300,
+            "query": {
+              "sourceType": "wmshare",
+              "mode": "api",
+              "operation": "cbond.latest_quotes",
+              "args": {}
+            }
+          }
+        },
+        "defaultLayout": {
+          "w": 18,
+          "h": 24,
+          "minW": 6,
+          "minH": 10
+        }
+      },
+      "params": {},
+      "bindings": {
+        "quotes": {
+          "type": "query",
+          "refreshIntervalSec": 300,
+          "query": {
+            "sourceType": "wmshare",
+            "mode": "api",
+            "operation": "cbond.latest_quotes",
+            "args": {}
+          }
+        }
+      },
+      "defaultLayout": {
+        "w": 18,
+        "h": 24,
+        "minW": 6,
+        "minH": 10
+      },
+      "placement": {
+        "x": 10,
+        "y": 16,
+        "w": 14,
+        "h": 10,
+        "minW": 6,
+        "minH": 10,
+        "locked": false
+      }
+    },
+    {
+      "cardId": "card-cb-opportunity",
+      "placementId": "plc-cb-opportunity",
+      "name": "转债机会雷达",
+      "description": "转债机会雷达：双低+折价+债底保护+规模+正股动能五维打分，支持综合榜/双低债性/折价套利/债底防守四类视角切换",
+      "htmlFile": "cb-opportunity.html",
+      "manifest": {
+        "inputs": {
+          "quotes": {
+            "label": "转债快照",
+            "shape": "table",
+            "requiredFields": [
+              "bondCode",
+              "bondName",
+              "bondPrice"
+            ]
+          }
+        },
+        "paramsSchema": {
+          "minSize": {
+            "type": "number",
+            "label": "最小剩余规模(亿)",
+            "default": 0
+          },
+          "topN": {
+            "type": "number",
+            "label": "榜单条数",
+            "default": 12
+          }
+        },
+        "defaultParams": {
+          "minSize": 0,
+          "topN": 12
+        },
+        "defaultBindings": {
+          "quotes": {
+            "type": "query",
+            "refreshIntervalSec": 300,
+            "query": {
+              "sourceType": "wmshare",
+              "mode": "api",
+              "operation": "cbond.latest_quotes",
+              "args": {}
+            }
+          }
+        },
+        "defaultLayout": {
+          "w": 12,
+          "h": 12,
+          "minW": 6,
+          "minH": 8
+        }
+      },
+      "params": {
+        "minSize": 0,
+        "topN": 12
+      },
+      "bindings": {
+        "quotes": {
+          "type": "query",
+          "refreshIntervalSec": 300,
+          "query": {
+            "sourceType": "wmshare",
+            "mode": "api",
+            "operation": "cbond.latest_quotes",
+            "args": {}
+          }
+        }
+      },
+      "defaultLayout": {
+        "w": 12,
+        "h": 12,
+        "minW": 6,
+        "minH": 8
+      },
+      "placement": {
+        "x": 0,
+        "y": 26,
+        "w": 11,
+        "h": 8,
+        "minW": 6,
+        "minH": 8,
+        "locked": false
+      }
+    }
+  ]
+}

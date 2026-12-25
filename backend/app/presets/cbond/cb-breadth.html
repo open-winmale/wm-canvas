@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<script type="application/json" data-wm-manifest>
+{
+  "inputs": {
+    "breadth": { "label": "市场广度", "shape": "table", "requiredFields": ["date", "up", "down", "regime"] }
+  },
+  "paramsSchema": {},
+  "defaultParams": {},
+  "defaultBindings": {
+    "breadth": {
+      "type": "query",
+      "refreshIntervalSec": 300,
+      "query": { "sourceType": "wmshare", "mode": "catalog", "operation": "board.market_breadth", "args": { "limit": 30 } }
+    }
+  },
+  "defaultLayout": { "w": 12, "h": 12, "minW": 6, "minH": 8 }
+}
+</script>
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#141414;font-family:-apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:#d8d8d8}
+.card{position:relative;width:100%;height:100%;box-sizing:border-box;display:flex;flex-direction:column;padding:12px 14px;gap:7px}
+.hd{display:flex;align-items:center;gap:6px;flex:0 0 auto}
+.sq{color:#ef4438;font-size:9px;line-height:1}
+.tt{font-size:11.5px;letter-spacing:.04em;color:#9c9c9c;font-weight:500}
+.rt{margin-left:auto;font-size:10px;color:#5f5f5f}
+.top{display:flex;align-items:center;gap:10px;flex:0 0 auto}
+.reg{font-size:13px;font-weight:600;padding:3px 10px;border-radius:4px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.03);letter-spacing:.06em;color:#c8c8c8}
+.reg.up{color:#e8786b;border-color:rgba(226,75,59,.4);background:rgba(226,75,59,.1)}
+.reg.dn{color:#63c79c;border-color:rgba(45,181,114,.4);background:rgba(45,181,114,.1)}
+.bars{flex:1 1 auto;min-width:0}
+.brow{display:flex;height:8px;border-radius:3px;overflow:hidden;background:rgba(255,255,255,.05)}
+.brow span{display:block;height:100%}
+.bup{background:rgba(226,75,59,.85)}
+.bflat{background:rgba(255,255,255,.2)}
+.bdn{background:rgba(45,181,114,.85)}
+.blb{display:flex;justify-content:space-between;font-size:9.5px;color:#6a6a6a;margin-top:3px;font-variant-numeric:tabular-nums}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:5px 7px;flex:0 0 auto}
+.m{background:rgba(255,255,255,.025);border:1px solid rgba(255,255,255,.06);border-radius:5px;padding:4px 7px;min-width:0}
+.m .k{font-size:9.5px;color:#6e6e6e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.m .v{font-size:11.5px;color:#dcdcdc;font-variant-numeric:tabular-nums;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.spwrap{flex:0 0 auto}
+.splb{font-size:9.5px;color:#5f5f5f;margin-bottom:3px}
+.sp{display:flex;align-items:flex-end;gap:2px;height:34px}
+.sp i{flex:1 1 0;display:block;background:rgba(226,75,59,.55);border-radius:1px;min-height:1px}
+.sp i.neg{background:rgba(45,181,114,.55)}
+.note{flex:1 1 auto;min-height:0;overflow:auto;font-size:9.5px;color:#6d6d6d;line-height:1.5;border-top:1px solid rgba(255,255,255,.06);padding-top:5px}
+.up{color:#e24b3b}
+.dn{color:#2db572}
+.dim{color:#6a6a6a}
+.state{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(20,20,20,.94);border-radius:8px}
+.st-box{max-width:100%;max-height:100%;overflow:auto;border:1px solid var(--bd);background:var(--bg);border-radius:8px;padding:10px 12px;font-size:11px;line-height:1.55;color:var(--fg)}
+.st-t{font-size:11.5px;font-weight:600;margin-bottom:6px;color:#e8e8e8}
+.st-m{white-space:pre-wrap;word-break:break-word}
+.st-h{margin-top:6px;color:#8a8a8a;white-space:pre-wrap;word-break:break-word}
+.st-btn{margin-top:9px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:#dcdcdc;border-radius:5px;padding:4px 10px;font-size:10.5px;cursor:pointer}
+.st-btn:hover{background:rgba(255,255,255,.14)}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="hd"><span class="sq">■</span><span class="tt">今日大盘温度</span><span class="rt" id="asof"></span></div>
+  <div class="top">
+    <div class="reg" id="reg">—</div>
+    <div class="bars">
+      <div class="brow"><span class="bup" id="bup"></span><span class="bflat" id="bflat"></span><span class="bdn" id="bdn"></span></div>
+      <div class="blb"><span id="lbUp">上涨 —</span><span id="lbDown">下跌 —</span></div>
+    </div>
+  </div>
+  <div class="grid" id="grid"></div>
+  <div class="spwrap">
+    <div class="splb">近 20 日上涨家数占比</div>
+    <div class="sp" id="sp"></div>
+  </div>
+  <div class="note" id="note"></div>
+  <div class="state" id="state" style="display:none"></div>
+</div>
+<script>
+(function(){
+  var W = window.WmWidget;
+  var PORT = 'breadth';
+  var $ = function(id){ return document.getElementById(id); };
+  var stateEl = $('state');
+  var GREY = { bd:'rgba(255,255,255,.10)', bg:'rgba(255,255,255,.03)', fg:'#9a9a9a' };
+  var RED  = { bd:'rgba(239,68,56,.38)', bg:'rgba(239,68,56,.07)', fg:'#e5a9a3' };
+
+  function num(v){ return typeof v === 'number' && isFinite(v); }
+  function esc(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  function hideState(){ stateEl.style.display = 'none'; stateEl.innerHTML = ''; }
+  function showState(o){
+    stateEl.style.display = 'flex';
+    stateEl.setAttribute('data-testid', o.testid);
+    var btn = o.retry ? '<button class="st-btn" id="retryBtn">重新获取</button>' : '';
+    stateEl.innerHTML = '<div class="st-box" style="--bd:' + o.bd + ';--bg:' + o.bg + ';--fg:' + o.fg + '">'
+      + '<div class="st-t">' + esc(o.title) + '</div>'
+      + (o.msg ? '<div class="st-m">' + esc(o.msg) + '</div>' : '')
+      + (o.hint ? '<div class="st-h">' + esc(o.hint) + '</div>' : '')
+      + btn + '</div>';
+    var b = document.getElementById('retryBtn');
+    if (b) { b.addEventListener('click', function(e){ e.stopPropagation(); b.textContent = '正在重试…'; b.disabled = true; W.retryData(); }); }
+  }
+  function pct(v, d){ return num(v) ? (v * 100).toFixed(d == null ? 2 : d) + '%' : '—'; }
+  function sgn(v, d){ if (!num(v)) return '—'; return (v > 0 ? '+' : '') + (v * 100).toFixed(d == null ? 2 : d) + '%'; }
+  function cls(v){ return num(v) ? (v > 0 ? 'up' : (v < 0 ? 'dn' : 'dim')) : 'dim'; }
+  function amt(v){
+    if (!num(v)) return '—';
+    if (v >= 1e12) return (v / 1e12).toFixed(2) + '万亿';
+    if (v >= 1e8) return (v / 1e8).toFixed(0) + '亿';
+    return (v / 1e4).toFixed(0) + '万';
+  }
+  function cell(k, v, c){ return '<div class="m"><div class="k">' + esc(k) + '</div><div class="v ' + (c || '') + '">' + v + '</div></div>'; }
+
+  function render(rows){
+    var list = rows.slice().sort(function(a, b){
+      var x = String(a.date || ''), y = String(b.date || '');
+      return x < y ? 1 : (x > y ? -1 : 0);
+    });
+    var r = list[0];
+    var reg = $('reg');
+    var rv = r.regime ? String(r.regime) : '—';
+    var rc = '';
+    if (rv.indexOf('修复') >= 0 || rv.indexOf('主升') >= 0 || rv.indexOf('亢奋') >= 0) rc = 'up';
+    else if (rv.indexOf('冰点') >= 0 || rv.indexOf('退潮') >= 0 || rv.indexOf('分歧') >= 0) rc = 'dn';
+    reg.textContent = rv;
+    reg.className = 'reg ' + rc;
+
+    var up = num(r.up) ? r.up : 0, flat = num(r.flat) ? r.flat : 0, dn = num(r.down) ? r.down : 0;
+    var tot = up + flat + dn;
+    if (tot > 0) {
+      $('bup').style.width = (up / tot * 100) + '%';
+      $('bflat').style.width = (flat / tot * 100) + '%';
+      $('bdn').style.width = (dn / tot * 100) + '%';
+    }
+    $('lbUp').innerHTML = '上涨 <span class="up">' + up + '</span>（' + pct(r.up_ratio, 1) + '）';
+    $('lbDown').innerHTML = '下跌 <span class="dn">' + dn + '</span>（' + pct(r.down_ratio, 1) + '）';
+
+    $('grid').innerHTML =
+        cell('涨停 / 跌停', '<span class="up">' + (num(r.limit_up) ? r.limit_up : '—') + '</span> / <span class="dn">' + (num(r.limit_down) ? r.limit_down : '—') + '</span>')
+      + cell('封板率', pct(r.seal_rate, 1))
+      + cell('晋级率', pct(r.promotion_rate, 1))
+      + cell('连板高度', num(r.max_streak) ? r.max_streak + ' 板' : '—')
+      + cell('昨涨停溢价', '<span class="' + cls(r.prev_limit_up_premium) + '">' + sgn(r.prev_limit_up_premium) + '</span>')
+      + cell('中位涨幅', '<span class="' + cls(r.median_chg) + '">' + sgn(r.median_chg) + '</span>')
+      + cell('两市成交', amt(r.amount))
+      + cell('站上 MA20', pct(r.above_ma20_ratio, 1))
+      + cell('60 日新高', (num(r.hi60) ? r.hi60 : '—') + ' 家')
+      + cell('60 日新低', (num(r.lo60) ? r.lo60 : '—') + ' 家')
+      + cell('上证指数', '<span class="' + cls(r.shzs_chg) + '">' + sgn(r.shzs_chg) + '</span>')
+      + cell('沪深 300', '<span class="' + cls(r.hs300_chg) + '">' + sgn(r.hs300_chg) + '</span>');
+
+    var sp = list.slice(0, 20).reverse();
+    var html = '';
+    for (var i = 0; i < sp.length; i++) {
+      var v = num(sp[i].up_ratio) ? sp[i].up_ratio : 0;
+      var h = Math.max(2, Math.round(v * 100));
+      html += '<i class="' + (v < 0.5 ? 'neg' : '') + '" style="height:' + h + '%" title="'
+        + esc(String(sp[i].date || '').slice(0, 10)) + ' 上涨占比 ' + pct(v, 1) + '"></i>';
+    }
+    $('sp').innerHTML = html;
+
+    var tips = [];
+    if (rv.indexOf('冰点') >= 0) tips.push('情绪冰点：亏钱效应极端，短线先防守，等晋级率与封板率回升再谈进攻');
+    if (num(r.up_ratio) && r.up_ratio < 0.2) tips.push('上涨占比仅 ' + pct(r.up_ratio, 1) + '，普跌格局，机会只集中在资金逆势流入的方向');
+    if (num(r.promotion_rate) && r.promotion_rate < 0.2) tips.push('晋级率 ' + pct(r.promotion_rate, 1) + '，连板梯队承接弱，追高胜率低');
+    if (num(r.seal_rate) && r.seal_rate >= 0.55) tips.push('封板率 ' + pct(r.seal_rate, 1) + '，封板质量尚可，涨停内部仍有个股结构性机会');
+    if (num(r.above_ma20_ratio) && r.above_ma20_ratio < 0.4) tips.push('仅 ' + pct(r.above_ma20_ratio, 1) + ' 个股站上 MA20，趋势型标的稀缺，偏向低波防守（低价转债 / 红利）');
+    if (num(r.hi60) && num(r.lo60) && r.lo60 > r.hi60 * 2) tips.push('60 日新低 ' + r.lo60 + ' 家 vs 新高 ' + r.hi60 + ' 家，弱势下行阶段优先考虑有债底保护的品种');
+    $('note').innerHTML = tips.length ? tips.join('<br/>') : '情绪指标处于中性区间，暂无极端信号。';
+    $('asof').textContent = r.date ? '数据日 ' + String(r.date).slice(0, 10) : '';
+  }
+
+  W.onData(function(ctx){
+    var env = ctx.data && ctx.data[PORT];
+    var err = ctx.meta && ctx.meta.portErrors && ctx.meta.portErrors[PORT];
+    if (err) {
+      showState({ testid:'card-data-error', title:'数据获取异常', msg:(err.message || '未知错误'), hint:(err.hint || ''), bd:RED.bd, bg:RED.bg, fg:RED.fg, retry:true });
+      return;
+    }
+    var rows = env && env.rows;
+    if (!env) {
+      var bound = ctx.meta && ctx.meta.boundPorts && ctx.meta.boundPorts.indexOf(PORT) >= 0;
+      if (!bound) showState({ testid:'card-data-unbound', title:'尚未绑定数据接口', msg:'端口 breadth → board.market_breadth', bd:GREY.bd, bg:GREY.bg, fg:GREY.fg });
+      else showState({ testid:'card-data-loading', title:'正在获取实时数据…', msg:'正在拉取全市场广度与涨跌停情绪', bd:GREY.bd, bg:GREY.bg, fg:GREY.fg });
+      return;
+    }
+    if (!rows || !rows.length) {
+      showState({ testid:'card-data-empty', title:'暂无数据', msg:'接口正常返回 0 条市场广度记录', bd:GREY.bd, bg:GREY.bg, fg:GREY.fg, retry:true });
+      return;
+    }
+    hideState();
+    render(rows);
+    var asof = (env.meta && env.meta.dataAsOf) || (rows[0] && String(rows[0].date || '').slice(0, 10)) || '';
+    if (asof) $('asof').textContent = '数据日 ' + String(asof).slice(0, 10);
+  });
+})();
+</script>
+</body>
+</html>

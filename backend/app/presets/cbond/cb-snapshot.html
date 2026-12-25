@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<script type="application/json" data-wm-manifest>
+{
+  "inputs": {
+    "quotes": { "label": "转债快照", "shape": "table", "requiredFields": ["bondCode", "bondName", "bondPrice"] }
+  },
+  "paramsSchema": {},
+  "defaultParams": {},
+  "defaultBindings": {
+    "quotes": {
+      "type": "query",
+      "refreshIntervalSec": 300,
+      "query": { "sourceType": "wmshare", "mode": "api", "operation": "cbond.latest_quotes", "args": {} }
+    }
+  },
+  "defaultLayout": { "w": 18, "h": 24, "minW": 6, "minH": 10 }
+}
+</script>
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#141414;font-family:-apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:#d8d8d8}
+.card{position:relative;width:100%;height:100%;box-sizing:border-box;display:flex;flex-direction:column;padding:12px 14px;gap:7px}
+.hd{display:flex;align-items:center;gap:6px;flex:0 0 auto}
+.sq{color:#ef4438;font-size:9px;line-height:1}
+.tt{font-size:11.5px;letter-spacing:.04em;color:#9c9c9c;font-weight:500}
+.rt{margin-left:auto;font-size:10px;color:#5f5f5f}
+.bar{display:flex;align-items:center;gap:8px;flex:0 0 auto;flex-wrap:wrap}
+#q{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.10);color:#dcdcdc;border-radius:5px;padding:3px 8px;font-size:11px;width:160px;outline:none;font-family:inherit}
+#q:focus{border-color:rgba(239,68,56,.45)}
+.chips{display:flex;gap:5px;flex-wrap:wrap}
+.chip{font-size:10.5px;color:#8f8f8f;border:1px solid rgba(255,255,255,.10);border-radius:10px;padding:2px 9px;cursor:pointer;background:rgba(255,255,255,.02);white-space:nowrap}
+.chip:hover{color:#d0d0d0;border-color:rgba(255,255,255,.2)}
+.chip.on{color:#e8e8e8;border-color:rgba(239,68,56,.5);background:rgba(239,68,56,.12)}
+.stat{flex:0 0 auto;font-size:10px;color:#6d6d6d;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tblwrap{flex:1 1 auto;min-height:0;overflow:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+thead th{position:sticky;top:0;z-index:2;background:#171717;font-size:10px;font-weight:500;color:#7d7d7d;text-align:right;padding:5px 6px;letter-spacing:.04em;border-bottom:1px solid rgba(255,255,255,.09);white-space:nowrap;cursor:pointer;user-select:none}
+thead th:first-child{text-align:left}
+thead th:hover{color:#cfcfcf}
+thead th .ar{color:#ef4438;margin-left:2px;font-size:9px}
+tbody td{font-size:11px;padding:4px 6px;text-align:right;border-bottom:1px solid rgba(255,255,255,.045);color:#c9c9c9;white-space:nowrap}
+tbody td.nm{text-align:left;line-height:1.25}
+tbody td.nm .n1{color:#dedede;font-size:11px}
+tbody td.nm .n2{color:#5f5f5f;font-size:9.5px;margin-top:1px}
+tbody tr:hover td{background:rgba(255,255,255,.035)}
+.up{color:#e24b3b}
+.dn{color:#2db572}
+.dim{color:#6f6f6f}
+.tag{display:inline-block;font-size:9.5px;padding:0 4px;border-radius:3px;border:1px solid rgba(255,255,255,.12);color:#9a9a9a}
+.state{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(20,20,20,.94);border-radius:8px}
+.st-box{max-width:100%;max-height:100%;overflow:auto;border:1px solid var(--bd);background:var(--bg);border-radius:8px;padding:10px 12px;font-size:11px;line-height:1.55;color:var(--fg)}
+.st-t{font-size:11.5px;font-weight:600;margin-bottom:6px;color:#e8e8e8}
+.st-m{white-space:pre-wrap;word-break:break-word}
+.st-h{margin-top:6px;color:#8a8a8a;white-space:pre-wrap;word-break:break-word}
+.st-btn{margin-top:9px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:#dcdcdc;border-radius:5px;padding:4px 10px;font-size:10.5px;cursor:pointer}
+.st-btn:hover{background:rgba(255,255,255,.14)}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="hd"><span class="sq">■</span><span class="tt">全市场转债快照</span><span class="rt" id="asof"></span></div>
+  <div class="bar">
+    <input id="q" data-no-drag placeholder="搜索 代码 / 名称 / 正股" autocomplete="off" />
+    <div class="chips" id="chips"></div>
+  </div>
+  <div class="stat" id="stat"></div>
+  <div class="tblwrap">
+    <table>
+      <thead id="thead"></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+  <div class="state" id="state" style="display:none"></div>
+</div>
+<script>
+(function(){
+  var W = window.WmWidget;
+  var PORT = 'quotes';
+  var thead = document.getElementById('thead');
+  var tbody = document.getElementById('tbody');
+  var statEl = document.getElementById('stat');
+  var asofEl = document.getElementById('asof');
+  var stateEl = document.getElementById('state');
+  var chipsEl = document.getElementById('chips');
+  var qEl = document.getElementById('q');
+
+  var view = { q:'', filter:'all', key:'dblow', dir:1 };
+  var rows = [];
+  var vis = { chg:false, dist:false, rating:false };
+
+  // 数值解析：兼容 number 与 "12.3" / "12.3%" / "-" 等字符串
+  function numv(v){
+    if(typeof v === 'number') return isFinite(v) ? v : null;
+    if(typeof v === 'string'){
+      var s = v.trim();
+      if(!s || s === '-' || s === '--' || s === 'null') return null;
+      s = s.replace(/%/g,'').replace(/,/g,'');
+      var x = parseFloat(s);
+      return isFinite(x) ? x : null;
+    }
+    return null;
+  }
+  function strv(v){ return (typeof v === 'string' && v.trim()) ? v.trim() : ''; }
+  function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  function medOf(arr){
+    if(!arr.length) return null;
+    var a = arr.slice().sort(function(x,y){ return x-y; });
+    return a[Math.floor(a.length/2)];
+  }
+
+  function hideState(){ stateEl.style.display='none'; stateEl.innerHTML=''; }
+  function showState(o){
+    stateEl.style.display='flex';
+    stateEl.setAttribute('data-testid', o.testid);
+    var btn = o.retry ? '<button class="st-btn" id="retryBtn">重新获取</button>' : '';
+    stateEl.innerHTML = '<div class="st-box" style="--bd:' + o.bd + ';--bg:' + o.bg + ';--fg:' + o.fg + '">'
+      + '<div class="st-t">' + esc(o.title) + '</div>'
+      + (o.msg ? '<div class="st-m">' + esc(o.msg) + '</div>' : '')
+      + (o.hint ? '<div class="st-h">' + esc(o.hint) + '</div>' : '')
+      + btn + '</div>';
+    var b = document.getElementById('retryBtn');
+    if(b){ b.addEventListener('click', function(e){ e.stopPropagation(); b.textContent='正在重试…'; b.disabled=true; W.retryData(); }); }
+  }
+  var GREY = { bd:'rgba(255,255,255,.10)', bg:'rgba(255,255,255,.03)', fg:'#9a9a9a' };
+  var RED  = { bd:'rgba(239,68,56,.38)', bg:'rgba(239,68,56,.07)', fg:'#e5a9a3' };
+
+  function build(raw){
+    rows = [];
+    var chgAbs = [];
+    for(var i=0;i<raw.length;i++){
+      var r = raw[i];
+      var price = numv(r.bondPrice);
+      if(price == null || price <= 0) continue;
+
+      // 转股溢价率：优先用 债价/转股价值 反算（口径最稳），否则取快照 premiumRatio（已是百分数）
+      var tv = numv(r.transferValue);
+      var prem = null;
+      if(tv != null && tv > 0) prem = (price / tv - 1) * 100;
+      else { var pr = numv(r.premiumRatio); if(pr != null) prem = pr; }
+
+      var dblow = (prem == null) ? null : price + prem;
+
+      var rs = numv(r.remainSize);
+      var size = (rs == null) ? null : (Math.abs(rs) >= 1e6 ? rs / 1e8 : rs);
+
+      var chg = numv(r.chg20d);
+      if(chg != null) chgAbs.push(Math.abs(chg));
+
+      var trig = numv(r.redeemTrig);
+      var sp = numv(r.stockPrice);
+      var dist = (trig != null && trig > 0 && sp != null && sp > 0) ? (sp / trig - 1) * 100 : null;
+
+      var rating = strv(r.bondRating) || strv(r.newestRating) || strv(r.issueRating);
+
+      rows.push({
+        code: r.bondCode || '', name: r.bondName || '', stock: r.stockName || '', stockCode: r.stockCode || '',
+        price: price, prem: prem, dblow: dblow, size: size, tv: tv,
+        chg: chg, dist: dist, rating: rating
+      });
+    }
+
+    // chg20d 若是小数比率（如 0.042）则统一放大成百分数
+    var m = medOf(chgAbs);
+    if(m != null && m > 0 && m <= 0.6){
+      for(var j=0;j<rows.length;j++){ if(rows[j].chg != null) rows[j].chg = rows[j].chg * 100; }
+    }
+
+    var n = rows.length;
+    function rate(k){
+      if(!n) return 0;
+      var c = 0;
+      for(var i=0;i<n;i++){ var v = rows[i][k]; if(v != null && v !== '') c++; }
+      return c / n;
+    }
+    // 空字段自动隐藏对应列，避免出现整列「—」
+    vis.chg = rate('chg') >= 0.25;
+    vis.dist = rate('dist') >= 0.25;
+    vis.rating = rate('rating') >= 0.2;
+  }
+
+  function cols(){
+    var cs = [{ k:'name', t:'转债', L:true }, { k:'price', t:'债价' }];
+    if(vis.chg) cs.push({ k:'chg', t:'20日%' });
+    cs.push({ k:'prem', t:'溢价率%' }, { k:'dblow', t:'双低值' }, { k:'tv', t:'转股价值' }, { k:'size', t:'剩余(亿)' });
+    if(vis.dist) cs.push({ k:'dist', t:'距强赎%' });
+    if(vis.rating) cs.push({ k:'rating', t:'评级' });
+    return cs;
+  }
+
+  function renderHead(){
+    var cs = cols(), html = '<tr>';
+    for(var i=0;i<cs.length;i++){
+      var c = cs[i];
+      var ar = view.key === c.k ? '<span class="ar">' + (view.dir > 0 ? '▲' : '▼') + '</span>' : '';
+      html += '<th data-sort="' + c.k + '" style="' + (c.L ? 'text-align:left' : '') + '">' + c.t + ar + '</th>';
+    }
+    html += '</tr>';
+    thead.innerHTML = html;
+  }
+
+  function filters(){
+    var fs = [
+      { k:'all', t:'全部' },
+      { k:'dblow', t:'双低 < 160' },
+      { k:'prem', t:'溢价 < 20%' },
+      { k:'lowprice', t:'债价 < 120' },
+      { k:'small', t:'剩余 < 10亿' },
+      { k:'disc', t:'折价（溢价 < 0）' }
+    ];
+    if(vis.dist) fs.push({ k:'call', t:'临近强赎' });
+    return fs;
+  }
+
+  function renderChips(){
+    var fs = filters(), html = '';
+    for(var i=0;i<fs.length;i++){
+      var f = fs[i];
+      html += '<span class="chip' + (view.filter === f.k ? ' on' : '') + '" data-f="' + f.k + '" data-no-drag>' + f.t + '</span>';
+    }
+    chipsEl.innerHTML = html;
+  }
+
+  function current(){
+    var q = view.q.trim().toLowerCase();
+    var out = rows.filter(function(x){
+      if(q){
+        var hay = (x.code + ' ' + x.name + ' ' + x.stock + ' ' + x.stockCode).toLowerCase();
+        if(hay.indexOf(q) < 0) return false;
+      }
+      var f = view.filter;
+      if(f === 'dblow') return x.dblow != null && x.dblow < 160;
+      if(f === 'prem') return x.prem != null && x.prem < 20;
+      if(f === 'lowprice') return x.price != null && x.price < 120;
+      if(f === 'small') return x.size != null && x.size < 10;
+      if(f === 'disc') return x.prem != null && x.prem < 0;
+      if(f === 'call') return x.dist != null && x.dist >= -3;
+      return true;
+    });
+    var k = view.key, d = view.dir;
+    var textual = (k === 'name' || k === 'rating');
+    var ok = false;
+    var cs = cols();
+    for(var i=0;i<cs.length;i++){ if(cs[i].k === k){ ok = true; break; } }
+    if(!ok){ k = 'dblow'; d = 1; }
+    out.sort(function(a,b){
+      var va = a[k], vb = b[k];
+      if(textual){
+        var na = (va == null || va === ''), nb = (vb == null || vb === '');
+        if(na && nb) return 0;
+        if(na) return 1;
+        if(nb) return -1;
+        return String(va).localeCompare(String(vb)) * d;
+      }
+      if(va == null && vb == null) return 0;
+      if(va == null) return 1;
+      if(vb == null) return -1;
+      return (va - vb) * d;
+    });
+    return out;
+  }
+
+  function pctCell(v, opts){
+    opts = opts || {};
+    if(v == null) return '<td class="dim">—</td>';
+    var cls;
+    if(opts.mode === 'dist'){
+      cls = v >= -3 ? 'up' : (v <= -15 ? 'dn' : '');
+    } else {
+      cls = v > 0 ? 'up' : (v < 0 ? 'dn' : 'dim');
+    }
+    var s = (v > 0 ? '+' : '') + v.toFixed(2) + '%';
+    return '<td' + (cls ? ' class="' + cls + '"' : '') + '>' + s + '</td>';
+  }
+
+  function renderBody(){
+    var list = current(), html = [];
+    for(var i=0;i<list.length;i++){
+      var x = list[i];
+      var tr = '<tr>'
+        + '<td class="nm"><div class="n1">' + esc(x.name) + '</div><div class="n2">' + esc(x.code)
+        + (x.stock ? ' · ' + esc(x.stock) : '') + '</div></td>'
+        + '<td>' + x.price.toFixed(2) + '</td>';
+      if(vis.chg) tr += pctCell(x.chg);
+      tr += '<td' + (x.prem != null && x.prem < 0 ? ' class="up"' : '') + '>' + (x.prem == null ? '<span class="dim">—</span>' : x.prem.toFixed(2) + '%') + '</td>'
+        + '<td>' + (x.dblow == null ? '<span class="dim">—</span>' : x.dblow.toFixed(1)) + '</td>'
+        + '<td>' + (x.tv == null ? '<span class="dim">—</span>' : x.tv.toFixed(2)) + '</td>'
+        + '<td>' + (x.size == null ? '<span class="dim">—</span>' : x.size.toFixed(2)) + '</td>';
+      if(vis.dist) tr += pctCell(x.dist, { mode:'dist' });
+      if(vis.rating) tr += '<td><span class="tag">' + esc(x.rating || '—') + '</span></td>';
+      tr += '</tr>';
+      html.push(tr);
+    }
+    tbody.innerHTML = html.join('');
+
+    var premList = list.filter(function(x){ return x.prem != null; }).map(function(x){ return x.prem; });
+    var med = medOf(premList);
+    var discN = premList.filter(function(v){ return v < 0; }).length;
+    var txt = '命中 ' + list.length + ' / 共 ' + rows.length + (med == null ? '' : ' · 中位溢价 ' + med.toFixed(1) + '%') + ' · 折价 ' + discN + ' 只';
+    if(vis.dist){
+      var callN = list.filter(function(x){ return x.dist != null && x.dist >= -3; }).length;
+      txt += ' · 临近强赎 ' + callN + ' 只';
+    }
+    statEl.textContent = txt;
+  }
+
+  chipsEl.addEventListener('click', function(e){
+    var t = e.target;
+    var f = t && t.getAttribute ? t.getAttribute('data-f') : null;
+    if(!f) return;
+    view.filter = f;
+    renderChips();
+    renderBody();
+  });
+
+  thead.addEventListener('click', function(e){
+    var th = e.target.closest ? e.target.closest('th') : null;
+    if(!th) return;
+    var k = th.getAttribute('data-sort');
+    if(!k) return;
+    if(view.key === k){ view.dir = -view.dir; }
+    else { view.key = k; view.dir = (k === 'name' || k === 'rating') ? 1 : (k === 'dblow' ? 1 : -1); }
+    renderHead();
+    renderBody();
+  });
+
+  qEl.addEventListener('input', function(){
+    view.q = qEl.value || '';
+    renderBody();
+  });
+
+  W.onData(function(ctx){
+    var env = ctx.data && ctx.data[PORT];
+    var err = ctx.meta && ctx.meta.portErrors && ctx.meta.portErrors[PORT];
+    if(err){
+      showState({ testid:'card-data-error', title:'数据获取异常', msg:(err.message||'未知错误'), hint:(err.hint||''), bd:RED.bd, bg:RED.bg, fg:RED.fg, retry:true });
+      return;
+    }
+    var rws = env && env.rows;
+    if(!env){
+      var bound = ctx.meta && ctx.meta.boundPorts && ctx.meta.boundPorts.indexOf(PORT) >= 0;
+      if(!bound) showState({ testid:'card-data-unbound', title:'尚未绑定数据接口', msg:'端口 quotes → cbond.latest_quotes', bd:GREY.bd, bg:GREY.bg, fg:GREY.fg });
+      else showState({ testid:'card-data-loading', title:'正在获取实时数据…', msg:'正在拉取全市场转债快照', bd:GREY.bd, bg:GREY.bg, fg:GREY.fg });
+      return;
+    }
+    if(!rws || !rws.length){
+      showState({ testid:'card-data-empty', title:'暂无数据', msg:'接口正常返回 0 条转债快照', bd:GREY.bd, bg:GREY.bg, fg:GREY.fg, retry:true });
+      return;
+    }
+    hideState();
+    build(rws);
+    if(!rows.length){
+      showState({ testid:'card-data-empty', title:'暂无数据', msg:'快照中缺少有效债价字段', bd:GREY.bd, bg:GREY.bg, fg:GREY.fg, retry:true });
+      return;
+    }
+    renderChips();
+    renderHead();
+    renderBody();
+    var asof = (env.meta && env.meta.dataAsOf) || (rws[0] && rws[0].asOf) || '';
+    asofEl.textContent = asof ? '数据日 ' + String(asof).slice(0,10) : '';
+  });
+})();
+</script>
+</body>
+</html>

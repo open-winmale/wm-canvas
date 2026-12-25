@@ -8,6 +8,9 @@ PRESETS = Path(__file__).resolve().parents[1] / "app" / "presets"
 DATA_CARDS = [
     "k-station.html", "heat-wall.html", "index-tape.html",
     "market-temp.html", "dividend-lab.html",
+    "cbond/cb-quote.html", "cbond/cb-event-radar.html", "cbond/cb-market-temp.html",
+    "cbond/cb-breadth.html", "cbond/cb-terms.html", "cbond/cb-snapshot.html",
+    "cbond/cb-opportunity.html",
 ]
 
 

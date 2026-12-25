@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from sqlalchemy import select
@@ -96,12 +97,76 @@ def migrate_add_dividend_lab_preset(db) -> None:
     db.commit()
 
 
+CBOND_BOARD_META_KEY = "preset_cbond_board_v1"
+CBOND_PAGE_ID = "page-cbond"
+
+
+def migrate_add_cbond_board(db) -> None:
+    if db.get(AppMeta, CBOND_BOARD_META_KEY) is not None:
+        return
+
+    if db.get(Page, CBOND_PAGE_ID) is None:
+        existing_same_name = db.query(Page).filter(Page.name == "转债").first()
+        if existing_same_name is None:
+            spec = json.loads((PRESETS_DIR / "cbond" / "board.json").read_text(encoding="utf-8"))
+            p = spec["page"]
+            page = Page(
+                id=CBOND_PAGE_ID,
+                name=p["name"],
+                description=p.get("description") or "",
+                icon=p.get("icon") or "layout-dashboard",
+                theme=p.get("theme") or "dark-cards",
+                grid_config_json=p.get("gridConfig") or default_grid_layout(),
+                context_json=p.get("context") or {},
+                revision=1,
+            )
+            db.add(page)
+            db.flush()
+
+            for item in spec["cards"]:
+                html = (PRESETS_DIR / "cbond" / item["htmlFile"]).read_text(encoding="utf-8")
+                embedded = extract_manifest_from_html(html)
+                manifest = item.get("manifest") or {
+                    k: v for k, v in embedded.items()
+                    if k not in ("defaultParams", "defaultBindings", "defaultLayout")
+                }
+                card = build_card(
+                    db,
+                    name=item["name"],
+                    description=item.get("description") or "",
+                    is_template=False,
+                    source_html=html,
+                    manifest=manifest,
+                    params=item.get("params"),
+                    bindings=item.get("bindings"),
+                    default_layout=item.get("defaultLayout"),
+                    fixed_id=item["cardId"],
+                )
+                pl = item["placement"]
+                db.add(Placement(
+                    id=item["placementId"],
+                    page_id=page.id,
+                    card_id=card.id,
+                    x=pl["x"],
+                    y=pl["y"],
+                    w=pl["w"],
+                    h=pl["h"],
+                    min_w=pl.get("minW", 1),
+                    min_h=pl.get("minH", 1),
+                    locked=bool(pl.get("locked", False)),
+                ))
+
+    db.add(AppMeta(key=CBOND_BOARD_META_KEY, value="1"))
+    db.commit()
+
+
 def seed_initial_data() -> None:
     db = SessionLocal()
     try:
         if db.get(AppMeta, "initial_seed_v2") is not None:
             migrate_note_markdown_editor(db)
             migrate_add_dividend_lab_preset(db)
+            migrate_add_cbond_board(db)
             db.commit()
             return
 
@@ -179,6 +244,7 @@ def seed_initial_data() -> None:
         db.commit()
         migrate_note_markdown_editor(db)
         migrate_add_dividend_lab_preset(db)
+        migrate_add_cbond_board(db)
     except Exception:
         db.rollback()
         raise
