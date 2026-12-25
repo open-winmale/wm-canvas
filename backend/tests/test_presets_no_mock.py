@@ -11,6 +11,8 @@ DATA_CARDS = [
     "cbond/cb-quote.html", "cbond/cb-event-radar.html", "cbond/cb-market-temp.html",
     "cbond/cb-breadth.html", "cbond/cb-terms.html", "cbond/cb-snapshot.html",
     "cbond/cb-opportunity.html",
+    "hk-us/hk-radar.html", "hk-us/hk-main-kline.html", "hk-us/hk-south-hold.html",
+    "hk-us/hk-hsi-value.html", "hk-us/hk-org-rating.html",
 ]
 
 
@@ -24,7 +26,7 @@ def test_data_cards_contain_no_mock_fallback_data(fname):
     assert "retryData()" in txt
 
 
-@pytest.mark.parametrize("path", sorted(PRESETS.glob("*.html")), ids=lambda p: p.name)
+@pytest.mark.parametrize("path", sorted(PRESETS.rglob("*.html")), ids=lambda p: str(p.relative_to(PRESETS)))
 def test_all_presets_embed_valid_manifest(path):
     m = re.search(r'<script[^>]*data-wm-manifest[^>]*>([\s\S]*?)</script>', path.read_text(encoding="utf-8"))
     assert m is not None, f"{path.name} 缺少 data-wm-manifest"

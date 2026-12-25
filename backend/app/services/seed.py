@@ -99,65 +99,75 @@ def migrate_add_dividend_lab_preset(db) -> None:
 
 CBOND_BOARD_META_KEY = "preset_cbond_board_v1"
 CBOND_PAGE_ID = "page-cbond"
+HK_US_BOARD_META_KEY = "preset_hk_us_board_v1"
+HK_US_PAGE_ID = "page-hk-us"
+
+
+def _insert_board_from_spec(db, spec: dict, page_id: str, folder: str) -> None:
+    p = spec["page"]
+    page = Page(
+        id=page_id,
+        name=p["name"],
+        description=p.get("description") or "",
+        icon=p.get("icon") or "layout-dashboard",
+        theme=p.get("theme") or "dark-cards",
+        grid_config_json=p.get("gridConfig") or default_grid_layout(),
+        context_json=p.get("context") or {},
+        revision=1,
+    )
+    db.add(page)
+    db.flush()
+
+    for item in spec["cards"]:
+        html = (PRESETS_DIR / folder / item["htmlFile"]).read_text(encoding="utf-8")
+        embedded = extract_manifest_from_html(html)
+        manifest = item.get("manifest") or {
+            k: v for k, v in embedded.items()
+            if k not in ("defaultParams", "defaultBindings", "defaultLayout")
+        }
+        card = build_card(
+            db,
+            name=item["name"],
+            description=item.get("description") or "",
+            is_template=False,
+            source_html=html,
+            manifest=manifest,
+            params=item.get("params"),
+            bindings=item.get("bindings"),
+            default_layout=item.get("defaultLayout"),
+            fixed_id=item["cardId"],
+        )
+        pl = item["placement"]
+        db.add(Placement(
+            id=item["placementId"],
+            page_id=page.id,
+            card_id=card.id,
+            x=pl["x"],
+            y=pl["y"],
+            w=pl["w"],
+            h=pl["h"],
+            min_w=pl.get("minW", 1),
+            min_h=pl.get("minH", 1),
+            locked=bool(pl.get("locked", False)),
+        ))
+
+
+def _seed_builtin_board(db, meta_key: str, page_id: str, name: str, folder: str) -> None:
+    if db.get(AppMeta, meta_key) is not None:
+        return
+    if db.get(Page, page_id) is None and db.query(Page).filter(Page.name == name).first() is None:
+        spec = json.loads((PRESETS_DIR / folder / "board.json").read_text(encoding="utf-8"))
+        _insert_board_from_spec(db, spec, page_id, folder)
+    db.add(AppMeta(key=meta_key, value="1"))
+    db.commit()
 
 
 def migrate_add_cbond_board(db) -> None:
-    if db.get(AppMeta, CBOND_BOARD_META_KEY) is not None:
-        return
+    _seed_builtin_board(db, CBOND_BOARD_META_KEY, CBOND_PAGE_ID, "转债", "cbond")
 
-    if db.get(Page, CBOND_PAGE_ID) is None:
-        existing_same_name = db.query(Page).filter(Page.name == "转债").first()
-        if existing_same_name is None:
-            spec = json.loads((PRESETS_DIR / "cbond" / "board.json").read_text(encoding="utf-8"))
-            p = spec["page"]
-            page = Page(
-                id=CBOND_PAGE_ID,
-                name=p["name"],
-                description=p.get("description") or "",
-                icon=p.get("icon") or "layout-dashboard",
-                theme=p.get("theme") or "dark-cards",
-                grid_config_json=p.get("gridConfig") or default_grid_layout(),
-                context_json=p.get("context") or {},
-                revision=1,
-            )
-            db.add(page)
-            db.flush()
 
-            for item in spec["cards"]:
-                html = (PRESETS_DIR / "cbond" / item["htmlFile"]).read_text(encoding="utf-8")
-                embedded = extract_manifest_from_html(html)
-                manifest = item.get("manifest") or {
-                    k: v for k, v in embedded.items()
-                    if k not in ("defaultParams", "defaultBindings", "defaultLayout")
-                }
-                card = build_card(
-                    db,
-                    name=item["name"],
-                    description=item.get("description") or "",
-                    is_template=False,
-                    source_html=html,
-                    manifest=manifest,
-                    params=item.get("params"),
-                    bindings=item.get("bindings"),
-                    default_layout=item.get("defaultLayout"),
-                    fixed_id=item["cardId"],
-                )
-                pl = item["placement"]
-                db.add(Placement(
-                    id=item["placementId"],
-                    page_id=page.id,
-                    card_id=card.id,
-                    x=pl["x"],
-                    y=pl["y"],
-                    w=pl["w"],
-                    h=pl["h"],
-                    min_w=pl.get("minW", 1),
-                    min_h=pl.get("minH", 1),
-                    locked=bool(pl.get("locked", False)),
-                ))
-
-    db.add(AppMeta(key=CBOND_BOARD_META_KEY, value="1"))
-    db.commit()
+def migrate_add_hk_us_board(db) -> None:
+    _seed_builtin_board(db, HK_US_BOARD_META_KEY, HK_US_PAGE_ID, "港股美股精选", "hk-us")
 
 
 def seed_initial_data() -> None:
@@ -166,6 +176,7 @@ def seed_initial_data() -> None:
         if db.get(AppMeta, "initial_seed_v2") is not None:
             migrate_note_markdown_editor(db)
             migrate_add_dividend_lab_preset(db)
+            migrate_add_hk_us_board(db)
             migrate_add_cbond_board(db)
             db.commit()
             return
@@ -211,39 +222,11 @@ def seed_initial_data() -> None:
         _place(db, page1.id, "plc-main-hw", c_hw, 0, 19, 12, 12)
         _place(db, page1.id, "plc-main-it", c_it, 12, 19, 12, 12)
 
-        page2 = Page(
-            id="page-hk-us", name="港股美股精选", description="基于同一批官方模板创建的独立卡片，各改各的互不影响",
-            icon="globe", theme="dark-cards", grid_config_json=default_grid_layout(),
-            context_json={"symbol": "NVDA"}, revision=1,
-        )
-        db.add(page2)
-        db.flush()
-
-        hk_pulse = clone_card_instance(db, templates["tpl-market-pulse"], name="Market Pulse 时钟（港美）")
-        hk_ks = clone_card_instance(db, templates["tpl-k-station"], name="K-Station 美股科技")
-        hk_ks.params_json = {
-            **(hk_ks.params_json or {}),
-            "symbol": "NVDA",
-            "symbols": [
-                {"symbol": "NVDA", "label": "英伟达"},
-                {"symbol": "AAPL", "label": "苹果"},
-                {"symbol": "TSLA", "label": "特斯拉"},
-                {"symbol": "MSFT", "label": "微软"},
-                {"symbol": "00700", "label": "腾讯控股"},
-                {"symbol": "09988", "label": "阿里巴巴"},
-            ],
-        }
-        hk_it = clone_card_instance(db, templates["tpl-index-tape"], name="Index Tape 恒生走势")
-        hk_it.params_json = {**(hk_it.params_json or {}), "symbol": "hsi"}
-
-        _place(db, page2.id, "plc-hk-pulse", hk_pulse, 0, 0, 6, 13)
-        _place(db, page2.id, "plc-hk-ks", hk_ks, 6, 0, 18, 13)
-        _place(db, page2.id, "plc-hk-it", hk_it, 0, 13, 12, 11)
-
         db.add(AppMeta(key='initial_seed_v2', value='1'))
         db.commit()
         migrate_note_markdown_editor(db)
         migrate_add_dividend_lab_preset(db)
+        migrate_add_hk_us_board(db)
         migrate_add_cbond_board(db)
     except Exception:
         db.rollback()

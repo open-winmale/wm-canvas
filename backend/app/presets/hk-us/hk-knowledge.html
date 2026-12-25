@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<script type="application/json" data-wm-manifest>
+{
+  "inputs": {},
+  "paramsSchema": {
+    "title": { "type": "string", "label": "标题", "default": "港美市场 · 知识图" }
+  },
+  "defaultParams": { "title": "港美市场 · 知识图" },
+  "defaultBindings": {},
+  "defaultLayout": { "w": 6, "h": 8, "minW": 4, "minH": 6 }
+}
+</script>
+<style>
+  html, body { margin:0; width:100%; height:100%; overflow:hidden; background:#141414; }
+  .kp-root { width:100%; height:100%; box-sizing:border-box; padding:14px 14px 9px; display:flex; flex-direction:column; color:#d8d8d8; font-family:Inter,"PingFang SC","Microsoft YaHei",system-ui,sans-serif; overflow:hidden; background:#141414; }
+  .kp-head { flex:0 0 auto; display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:11.5px; font-weight:500; letter-spacing:0.04em; color:#9c9c9c; }
+  .kp-title { display:flex; align-items:center; gap:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .kp-now { flex:0 0 auto; font-size:10px; color:#8a8a8a; font-variant-numeric:tabular-nums; letter-spacing:0; }
+  .kp-tl { flex:0 0 auto; margin-top:11px; }
+  .tl-track { position:relative; height:10px; border-radius:3px; background:rgba(255,255,255,0.055); }
+  .tl-block { position:absolute; top:0; height:10px; }
+  .tl-block.hk { background:rgba(209,102,63,0.62); }
+  .tl-block.us { background:rgba(91,156,248,0.55); }
+  .tl-now { position:absolute; top:-3px; width:1.5px; height:16px; background:#ef4438; border-radius:1px; box-shadow:0 0 5px rgba(239,68,56,0.6); }
+  .tl-axis { display:flex; justify-content:space-between; margin-top:5px; font-size:9px; color:#656565; font-variant-numeric:tabular-nums; }
+  .tl-lg { display:flex; align-items:center; gap:10px; margin-top:3px; font-size:9px; color:#7d7d7d; }
+  .tl-lg i { display:inline-block; width:7px; height:7px; border-radius:1.5px; margin-right:4px; vertical-align:middle; }
+  .tl-lg i.hk { background:rgba(209,102,63,0.8); }
+  .tl-lg i.us { background:rgba(91,156,248,0.75); }
+  .tl-lg span.sp { margin-left:auto; color:#565656; }
+  .kp-mkts { flex:0 0 auto; margin-top:10px; }
+  .mk { display:flex; align-items:center; gap:6px; }
+  .mk + .mk-sub + .mk { margin-top:6px; }
+  .mk-name { flex:0 0 auto; font-size:11px; font-weight:600; color:#dedede; }
+  .mk-st { flex:0 0 auto; font-size:9.5px; letter-spacing:0.02em; padding:1px 5px; border-radius:3px; border:1px solid; }
+  .mk-st.on { color:#f2a89e; border-color:rgba(226,75,59,0.45); background:rgba(226,75,59,0.14); }
+  .mk-st.pre { color:#dcc287; border-color:rgba(220,194,135,0.38); background:rgba(220,194,135,0.11); }
+  .mk-st.off { color:#8a8a8a; border-color:rgba(255,255,255,0.13); background:rgba(255,255,255,0.04); }
+  .mk-cd { margin-left:auto; font-size:9.5px; color:#9a9a9a; font-variant-numeric:tabular-nums; letter-spacing:0; }
+  .mk-sub { font-size:9px; color:#6a6a6a; margin-top:3px; font-variant-numeric:tabular-nums; letter-spacing:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .kp-tb { flex:1 1 auto; min-height:0; overflow:hidden; margin-top:11px; }
+  table.kp-table { width:100%; table-layout:fixed; border-collapse:separate; border-spacing:0; font-size:10px; }
+  table.kp-table th { font-weight:500; font-size:9px; color:#6f6f6f; text-align:left; padding:0 0 4px; border-bottom:1px solid rgba(255,255,255,0.08); letter-spacing:0; }
+  table.kp-table th .dt { display:inline-block; width:6px; height:6px; border-radius:1.5px; margin-right:4px; vertical-align:middle; }
+  table.kp-table td { padding:4px 0; border-bottom:1px solid rgba(255,255,255,0.04); color:#c8c8c8; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  table.kp-table td.k { color:#7d7d7d; }
+  table.kp-table td.hk { color:#d79a86; }
+  table.kp-table td.us { color:#8fb8f2; }
+  .kp-foot { flex:0 0 auto; margin-top:6px; font-size:8.5px; color:#5a5a5a; line-height:1.45; letter-spacing:0; }
+</style>
+</head>
+<body>
+<div class="kp-root">
+  <div class="kp-head">
+    <span class="kp-title"><span style="color:#ef4438">■</span> <span id="kp-title">港美市场 · 知识图</span></span>
+    <span class="kp-now" id="kp-now">—</span>
+  </div>
+  <div class="kp-tl" id="kp-tl"></div>
+  <div class="kp-mkts" id="kp-mkts"></div>
+  <div class="kp-tb" id="kp-tb"></div>
+  <div class="kp-foot">美股 T+1 交收自 2024/5 起 · 规则据交易所公开资料 · 时段按实时时区自动换算</div>
+</div>
+<script>
+(function () {
+  var W = window.WmWidget;
+  var TZ = { hk: 'Asia/Hong_Kong', us: 'America/New_York', bj: 'Asia/Shanghai' };
+  var HK_SESS = [{ s: 570, e: 720 }, { s: 780, e: 960 }];
+  var US_SESS = [{ s: 570, e: 960 }];
+  var FMT = {};
+  var S = { key: '', timer: null };
+
+  function pad(v) { return (v < 10 ? '0' : '') + v; }
+  function toDate(v) {
+    if (v instanceof Date) return isNaN(v.getTime()) ? new Date() : v;
+    if (typeof v === 'number' && isFinite(v)) return new Date(v);
+    if (typeof v === 'string' && v) { var p = new Date(v); if (!isNaN(p.getTime())) return p; }
+    return new Date();
+  }
+  function fmtFor(tz) {
+    if (!FMT[tz]) {
+      FMT[tz] = new Intl.DateTimeFormat('en-US', {
+        timeZone: tz, hourCycle: 'h23', weekday: 'short',
+        year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', second: '2-digit'
+      });
+    }
+    return FMT[tz];
+  }
+  function partsIn(date, tz) {
+    var d = toDate(date);
+    var o = {};
+    fmtFor(tz).formatToParts(d).forEach(function (p) { if (p.type !== 'literal') o[p.type] = p.value; });
+    return { y: +o.year, m: +o.month, d: +o.day, h: (+o.hour) % 24, mi: +o.minute, s: +o.second, wd: o.weekday };
+  }
+  function offsetMin(date, tz) {
+    var d = toDate(date);
+    var p = partsIn(d, tz);
+    var asUTC = Date.UTC(p.y, p.m - 1, p.d, p.h, p.mi, p.s);
+    return Math.round((asUTC - Math.floor(d.getTime() / 1000) * 1000) / 60000);
+  }
+  function wallToUtc(y, m, d, hh, mm, tz) {
+    var guess = Date.UTC(y, m - 1, d, hh, mm, 0);
+    var off = offsetMin(new Date(guess), tz);
+    var t = guess - off * 60000;
+    var off2 = offsetMin(new Date(t), tz);
+    if (off2 !== off) t = guess - off2 * 60000;
+    return t;
+  }
+  function isWeekend(wd) { return wd === 'Sat' || wd === 'Sun'; }
+
+  function hkStatus(p) {
+    if (isWeekend(p.wd)) return { t: '周末休市', k: 'off' };
+    var m = p.h * 60 + p.mi;
+    if (m < 540) return { t: '未开盘', k: 'off' };
+    if (m < 570) return { t: '竞价时段', k: 'pre' };
+    if (m < 720) return { t: '交易中', k: 'on' };
+    if (m < 780) return { t: '午间休市', k: 'pre' };
+    if (m < 960) return { t: '交易中', k: 'on' };
+    return { t: '已收盘', k: 'off' };
+  }
+  function usStatus(p) {
+    if (isWeekend(p.wd)) return { t: '周末休市', k: 'off' };
+    var m = p.h * 60 + p.mi;
+    if (m < 240) return { t: '已收盘', k: 'off' };
+    if (m < 570) return { t: '盘前交易', k: 'pre' };
+    if (m < 960) return { t: '交易中', k: 'on' };
+    if (m < 1200) return { t: '盘后交易', k: 'pre' };
+    return { t: '已收盘', k: 'off' };
+  }
+
+  function nextEvent(tz, sessions, nowTs) {
+    var now = typeof nowTs === 'number' ? nowTs : toDate(nowTs).getTime();
+    var best = null;
+    for (var i = 0; i < 10; i++) {
+      var base = new Date(now + i * 86400000);
+      var p = partsIn(base, tz);
+      if (isWeekend(p.wd)) continue;
+      sessions.forEach(function (se) {
+        [[se.s, '开盘'], [se.e, '收盘']].forEach(function (ev) {
+          var ts = wallToUtc(p.y, p.m, p.d, Math.floor(ev[0] / 60), ev[0] % 60, tz);
+          if (ts > now + 500 && (!best || ts < best.ts)) best = { ts: ts, label: ev[1] };
+        });
+      });
+      if (best) break;
+    }
+    return best;
+  }
+  function cdText(ms) {
+    if (ms === null || ms === undefined || ms < 0) return '—';
+    var s = Math.floor(ms / 1000);
+    var d = Math.floor(s / 86400); s -= d * 86400;
+    var h = Math.floor(s / 3600); s -= h * 3600;
+    var mi = Math.floor(s / 60); s -= mi * 60;
+    return (d > 0 ? d + '天 ' : '') + pad(h) + ':' + pad(mi) + ':' + pad(s);
+  }
+  function wrapSegs(start, end) {
+    var out = [], s = start, e = end;
+    while (s >= 1440) { s -= 1440; e -= 1440; }
+    while (e > 1440) { out.push([s, 1440]); e -= 1440; s = 0; }
+    if (e > s) out.push([s, e]);
+    return out;
+  }
+  function hm(m) {
+    var mm = ((Math.round(m) % 1440) + 1440) % 1440;
+    return pad(Math.floor(mm / 60)) + ':' + pad(mm % 60);
+  }
+  function bjRange(s, e, offMkt) {
+    var shift = offsetMin(new Date(), TZ.bj) - offMkt;
+    var bs = s + shift, be = e + shift;
+    return hm(bs) + '–' + hm(be) + (be >= 1440 ? '(+1)' : '');
+  }
+
+  function timelineKey(nowTs) {
+    var now = toDate(nowTs);
+    var p = partsIn(now, TZ.bj);
+    return p.y + '/' + p.m + '/' + p.d + '|' + offsetMin(now, TZ.us) + '|' + offsetMin(now, TZ.hk);
+  }
+
+  function buildTimeline(nowTs) {
+    var el = document.getElementById('kp-tl');
+    if (!el) return;
+    var now = toDate(nowTs);
+    var bjOff = offsetMin(now, TZ.bj);
+    var hkShift = bjOff - offsetMin(now, TZ.hk);
+    var usShift = bjOff - offsetMin(now, TZ.us);
+    function blocks(cls, sess, shift) {
+      var html = '';
+      sess.forEach(function (se) {
+        wrapSegs(se.s + shift, se.e + shift).forEach(function (g) {
+          var left = (g[0] / 1440) * 100;
+          var w = ((g[1] - g[0]) / 1440) * 100;
+          html += '<div class="tl-block ' + cls + '" style="left:' + left.toFixed(3) + '%;width:' + w.toFixed(3) + '%"></div>';
+        });
+      });
+      return html;
+    }
+    el.innerHTML = '<div class="tl-track">'
+      + blocks('hk', HK_SESS, hkShift)
+      + blocks('us', US_SESS, usShift)
+      + '<div class="tl-now" id="tl-now" style="left:0"></div>'
+      + '</div>'
+      + '<div class="tl-axis"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>'
+      + '<div class="tl-lg"><span><i class="hk"></i>港股</span><span><i class="us"></i>美股</span><span class="sp">北京时间（24h）</span></div>';
+  }
+
+  function buildMkts() {
+    var el = document.getElementById('kp-mkts');
+    if (!el) return;
+    el.innerHTML =
+      '<div class="mk"><span class="mk-name">港股</span><span class="mk-st off" id="st-hk">—</span><span class="mk-cd" id="cd-hk">—</span></div>'
+      + '<div class="mk-sub" id="sub-hk">—</div>'
+      + '<div class="mk"><span class="mk-name">美股</span><span class="mk-st off" id="st-us">—</span><span class="mk-cd" id="cd-us">—</span></div>'
+      + '<div class="mk-sub" id="sub-us">—</div>';
+  }
+
+  var ROWS = [
+    ['货币', 'HKD 港元', 'USD 美元'],
+    ['交易单位', '每手股数', '1 股起'],
+    ['涨跌限制', '无 · VCM 冷静期', '无 · LULD 熔断'],
+    ['交收', 'T+2', 'T+1'],
+    ['印花税', '双边各 0.1%', '无 · 仅小额规费'],
+    ['涨跌配色', '红涨绿跌', '绿涨红跌']
+  ];
+  function buildTable() {
+    var el = document.getElementById('kp-tb');
+    if (!el) return;
+    var html = '<table class="kp-table"><colgroup><col style="width:26%"><col style="width:40%"><col style="width:34%"></colgroup>'
+      + '<thead><tr><th>对照项</th><th><span class="dt" style="background:rgba(209,102,63,0.8)"></span>港股</th>'
+      + '<th><span class="dt" style="background:rgba(91,156,248,0.75)"></span>美股</th></tr></thead><tbody>';
+    ROWS.forEach(function (r) {
+      html += '<tr><td class="k">' + r[0] + '</td><td class="hk">' + r[1] + '</td><td class="us">' + r[2] + '</td></tr>';
+    });
+    html += '</tbody></table>';
+    el.innerHTML = html;
+  }
+
+  function setChip(id, st) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    el.className = 'mk-st ' + st.k;
+    el.textContent = st.t;
+  }
+
+  function tick() {
+    var now = Date.now();
+    var nowDate = new Date(now);
+    var key = timelineKey(nowDate);
+    if (key !== S.key) { S.key = key; buildTimeline(nowDate); }
+    var bj = partsIn(nowDate, TZ.bj);
+    var hkP = partsIn(nowDate, TZ.hk);
+    var usP = partsIn(nowDate, TZ.us);
+    var usOff = offsetMin(nowDate, TZ.us);
+
+    var nowEl = document.getElementById('kp-now');
+    if (nowEl) nowEl.textContent = '北京 ' + pad(bj.h) + ':' + pad(bj.mi) + ':' + pad(bj.s);
+
+    setChip('st-hk', hkStatus(hkP));
+    setChip('st-us', usStatus(usP));
+
+    var subHk = document.getElementById('sub-hk');
+    if (subHk) subHk.textContent = 'HKT ' + pad(hkP.h) + ':' + pad(hkP.mi) + ' · 09:30–12:00 / 13:00–16:00（北京同步）';
+
+    var subUs = document.getElementById('sub-us');
+    if (subUs) subUs.textContent = (usOff === -240 ? 'EDT' : 'EST') + ' ' + pad(usP.h) + ':' + pad(usP.mi) + ' · 09:30–16:00 → 北京 ' + bjRange(570, 960, usOff);
+
+    var hkEv = nextEvent(TZ.hk, HK_SESS, now);
+    var cdHk = document.getElementById('cd-hk');
+    if (cdHk) cdHk.textContent = hkEv ? '距' + hkEv.label + ' ' + cdText(hkEv.ts - now) : '—';
+
+    var usEv = nextEvent(TZ.us, US_SESS, now);
+    var cdUs = document.getElementById('cd-us');
+    if (cdUs) cdUs.textContent = usEv ? '距' + usEv.label + ' ' + cdText(usEv.ts - now) : '—';
+
+    var mark = document.getElementById('tl-now');
+    if (mark) mark.style.left = (((bj.h * 60 + bj.mi + bj.s / 60) / 1440) * 100).toFixed(3) + '%';
+  }
+
+  function boot(ctx) {
+    var p = (ctx && ctx.params) || {};
+    if (p.title) {
+      var t = document.getElementById('kp-title');
+      if (t) t.textContent = String(p.title);
+    }
+    var now = new Date();
+    buildTimeline(now);
+    S.key = timelineKey(now);
+    buildMkts();
+    buildTable();
+    tick();
+    if (S.timer) clearInterval(S.timer);
+    S.timer = setInterval(tick, 1000);
+  }
+
+  if (W && W.onCleanup) W.onCleanup(function () { if (S.timer) { clearInterval(S.timer); S.timer = null; } });
+  if (W && W.onData) W.onData(boot); else boot(null);
+})();
+</script>
+</body>
+</html>

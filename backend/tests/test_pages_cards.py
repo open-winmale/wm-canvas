@@ -13,7 +13,7 @@ def test_seed_instances_are_independent_and_db_forbids_sharing(client):
     p1 = c.get("/api/pages/page-main").json()
     p2 = c.get("/api/pages/page-hk-us").json()
     assert len(p1["placements"]) == 5
-    assert len(p2["placements"]) == 3
+    assert len(p2["placements"]) == 6
 
     tpl_ids = {t["id"] for t in c.get("/api/templates").json()}
     assert len(tpl_ids) == 7

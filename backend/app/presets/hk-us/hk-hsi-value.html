@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<script type="application/json" data-wm-manifest>
+{
+  "inputs": {
+    "members": {
+      "label": "指数成分估值表",
+      "shape": "table",
+      "requiredFields": ["symbol", "name", "close", "mv", "pe_ttm"]
+    }
+  },
+  "paramsSchema": {
+    "title": { "type": "string", "label": "标题", "default": "恒指龙头 · 估值榜" },
+    "key": { "type": "string", "label": "指数键", "default": "index.hsi" },
+    "sort_by": { "type": "string", "label": "排序字段", "default": "mv" },
+    "top_n": { "type": "number", "label": "成分数", "default": 30 }
+  },
+  "defaultParams": {
+    "title": "恒指龙头 · 估值榜",
+    "key": "index.hsi",
+    "sort_by": "mv",
+    "top_n": 30
+  },
+  "defaultBindings": {
+    "members": {
+      "type": "query",
+      "refreshIntervalSec": 180,
+      "query": {
+        "sourceType": "wmshare",
+        "mode": "api",
+        "operation": "index.members",
+        "args": { "key": { "$param": "key" }, "sort_by": { "$param": "sort_by" }, "top_n": { "$param": "top_n" } }
+      }
+    }
+  },
+  "defaultLayout": { "w": 12, "h": 14, "minW": 8, "minH": 8 }
+}
+</script>
+<style>
+  html, body { margin:0; width:100%; height:100%; overflow:hidden; background:#141414; }
+  .mv-root { width:100%; height:100%; box-sizing:border-box; padding:15px 18px 10px; display:flex; flex-direction:column; color:#d8d8d8; font-family:Inter,"PingFang SC","Microsoft YaHei",system-ui,sans-serif; overflow:hidden; background:#141414; }
+  .mv-head { flex:0 0 auto; display:flex; align-items:center; justify-content:flex-start; gap:8px; font-size:11.5px; font-weight:500; letter-spacing:0.04em; color:#9c9c9c; }
+  .mv-title { display:flex; align-items:center; gap:6px; white-space:nowrap; }
+  .mv-chips { flex:0 0 auto; display:flex; align-items:center; justify-content:flex-start; gap:4px; margin-top:10px; }
+  .mv-chip { font:inherit; font-size:10.5px; letter-spacing:0; padding:2px 9px; border-radius:5px; background:rgba(255,255,255,0.05); color:#8a8a8a; border:1px solid rgba(255,255,255,0.08); cursor:pointer; white-space:nowrap; }
+  .mv-chip:hover { color:#d8d8d8; border-color:rgba(255,255,255,0.2); }
+  .mv-chip.on { background:rgba(239,68,56,0.16); color:#f2b3ac; border-color:rgba(239,68,56,0.4); }
+  .mv-body { flex:1 1 auto; min-height:0; overflow:auto; margin-top:8px; background:#141414; }
+  .mv-body::-webkit-scrollbar { width:6px; height:6px; }
+  .mv-body::-webkit-scrollbar-thumb { background:rgba(255,255,255,0.12); border-radius:3px; }
+  .mv-body::-webkit-scrollbar-track { background:transparent; }
+  table.mv-tb { width:100%; border-collapse:separate; border-spacing:0; font-size:11.5px; font-variant-numeric:tabular-nums; }
+  table.mv-tb thead { position:relative; z-index:4; }
+  table.mv-tb th { position:sticky; top:0; z-index:4; background-color:#141414; background-clip:padding-box; color:#7a7a7a; font-weight:500; font-size:10.5px; padding:5px 8px 6px; border-bottom:0; box-shadow:inset 0 -1px 0 rgba(255,255,255,0.09); text-align:right; white-space:nowrap; cursor:pointer; user-select:none; }
+  table.mv-tb th:hover { color:#c8c8c8; }
+  table.mv-tb th.l { text-align:left; }
+  table.mv-tb td { padding:6px 8px; text-align:right; border-bottom:1px solid rgba(255,255,255,0.045); white-space:nowrap; }
+  table.mv-tb td.l { text-align:left; }
+  table.mv-tb tr:hover td { background:rgba(255,255,255,0.025); }
+  .nm { color:#dedede; font-weight:500; }
+  .cd { font-size:10px; color:#6f6f6f; margin-left:6px; font-family:Consolas,monospace; }
+  .up { color:#e24b3b; }
+  .down { color:#2db572; }
+  .flat { color:#8a8a8a; }
+  .dim { color:#6f6f6f; }
+  .st-wrap { display:flex; align-items:center; justify-content:center; height:100%; min-height:120px; padding:10px; box-sizing:border-box; }
+  .st-box { width:100%; box-sizing:border-box; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.09); border-radius:8px; padding:14px 16px; text-align:left; }
+  .st-title { font-size:12px; color:#e08a80; font-weight:600; margin-bottom:8px; }
+  .st-msg { font-size:11.5px; color:#b9b9b9; line-height:1.6; word-break:break-word; white-space:pre-wrap; max-height:170px; overflow:auto; }
+  .st-hint { font-size:11px; color:#7f7f7f; line-height:1.6; margin-top:6px; white-space:pre-wrap; word-break:break-word; }
+  .st-btn { margin-top:12px; font:inherit; font-size:11px; padding:4px 12px; border-radius:5px; background:rgba(239,68,56,0.16); color:#f2b3ac; border:1px solid rgba(239,68,56,0.36); cursor:pointer; }
+  .st-load { font-size:11.5px; color:#7f7f7f; letter-spacing:0.03em; }
+</style>
+</head>
+<body>
+<div class="mv-root">
+  <div class="mv-head">
+    <span class="mv-title"><span style="color:#ef4438">■</span> <span id="mv-title">恒指龙头 · 估值榜</span></span>
+  </div>
+  <div class="mv-chips" id="mv-chips"></div>
+  <div class="mv-body" id="mv-body"></div>
+</div>
+<script>
+(function () {
+  var W = window.WmWidget;
+  var body = document.getElementById('mv-body');
+  var chipsEl = document.getElementById('mv-chips');
+  var titleEl = document.getElementById('mv-title');
+  var SORTS = [{ k: 'mv', t: '市值' }, { k: 'pe', t: 'PE' }, { k: 'pb', t: 'PB' }, { k: 'roe', t: 'ROE' }];
+  var COLS = [
+    { k: 'close', label: '现价' },
+    { k: 'percent', label: '今日' },
+    { k: 'mv', label: '市值' },
+    { k: 'pe_ttm', label: 'PE' },
+    { k: 'pb', label: 'PB' },
+    { k: 'roe_ttm', label: 'ROE' }
+  ];
+  var state = { ctx: null, params: {}, sortKey: null, sortDir: -1, rows: null };
+
+  function isNum(v) { return v !== null && v !== undefined && v !== '' && !isNaN(v); }
+  function esc(s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); }
+  function price(v) { if (!isNum(v)) return '—'; return Math.abs(v) >= 1 ? v.toFixed(2) : v.toFixed(3); }
+  function pct(v) { return isNum(v) ? (v * 100).toFixed(2) + '%' : '—'; }
+  function dir(v) { return isNum(v) ? (v > 0 ? 'up' : (v < 0 ? 'down' : 'flat')) : 'flat'; }
+  function big(v) { if (!isNum(v) || v === 0) return '—'; var a = Math.abs(v); if (a >= 1e8) return (v / 1e8).toFixed(2) + '亿'; if (a >= 1e4) return (v / 1e4).toFixed(2) + '万'; return String(Math.round(v)); }
+  function ratio(v, d) { return isNum(v) ? v.toFixed(d === undefined ? 1 : d) : '—'; }
+
+  function box(inner) {
+    body.innerHTML = '<div class="st-wrap"><div class="st-box">' + inner + '</div></div>';
+    var b = body.querySelector('.st-btn');
+    if (b) b.addEventListener('click', function (e) { e.stopPropagation(); b.textContent = '正在重试…'; if (W) W.retryData(); });
+  }
+  function showError(err) {
+    box('<div class="st-title" data-testid="card-data-error">数据获取异常</div>'
+      + '<div class="st-msg">' + esc(err && err.message ? err.message : '接口返回错误') + '</div>'
+      + (err && err.hint ? '<div class="st-hint">' + esc(err.hint) + '</div>' : '')
+      + '<button class="st-btn" data-no-drag>重新获取</button>');
+  }
+  function showUnbound() { box('<div class="st-load" data-testid="card-data-unbound">尚未绑定数据接口（端口 members）</div>'); }
+  function showLoading() { box('<div class="st-load" data-testid="card-data-loading">正在获取恒指成分估值…</div>'); }
+  function showEmpty() { box('<div class="st-load" data-testid="card-data-empty">暂无数据（接口正常返回 0 条）</div><button class="st-btn" data-no-drag>刷新</button>'); }
+
+  function buildChips() {
+    var cur = (state.params || {}).sort_by || 'mv';
+    var sig = cur + '#' + SORTS.map(function (s) { return s.k; }).join('|');
+    if (chipsEl.getAttribute('data-sig') === sig) { markChips(cur); return; }
+    chipsEl.setAttribute('data-sig', sig);
+    chipsEl.innerHTML = '';
+    SORTS.forEach(function (s) {
+      var b = document.createElement('button');
+      b.className = 'mv-chip';
+      b.textContent = s.t;
+      b.setAttribute('data-k', s.k);
+      b.setAttribute('data-no-drag', '');
+      b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        if ((state.params || {}).sort_by === s.k) return;
+        state.sortKey = null;
+        if (W) W.setParam('sort_by', s.k);
+      });
+      chipsEl.appendChild(b);
+    });
+    markChips(cur);
+  }
+  function markChips(cur) {
+    Array.prototype.forEach.call(chipsEl.children, function (c) {
+      c.className = 'mv-chip' + (c.getAttribute('data-k') === cur ? ' on' : '');
+    });
+  }
+
+  function render(rows) {
+    var data = rows.slice();
+    if (state.sortKey) {
+      var k = state.sortKey, d = state.sortDir;
+      data.sort(function (a, b) {
+        if (k === 'name') return String(a.name || '').localeCompare(String(b.name || ''), 'zh') * d;
+        var av = a[k], bv = b[k], an = isNum(av), bn = isNum(bv);
+        if (!an && !bn) return 0;
+        if (!an) return 1;
+        if (!bn) return -1;
+        return (av - bv) * d;
+      });
+    }
+    var head = '<tr><th class="l" data-col="name">成分股</th>';
+    COLS.forEach(function (c) {
+      var arrow = state.sortKey === c.k ? (state.sortDir < 0 ? ' ↓' : ' ↑') : '';
+      head += '<th data-col="' + c.k + '">' + c.label + arrow + '</th>';
+    });
+    head += '</tr>';
+    var html = '<table class="mv-tb"><thead>' + head + '</thead><tbody>';
+    data.forEach(function (r) {
+      html += '<tr>'
+        + '<td class="l"><span class="nm">' + esc(r.name || '—') + '</span><span class="cd">' + esc(r.symbol) + '</span></td>'
+        + '<td>' + price(r.close) + '</td>'
+        + '<td class="' + dir(r.percent) + '">' + pct(r.percent) + '</td>'
+        + '<td>' + big(r.mv) + '</td>'
+        + '<td>' + ratio(r.pe_ttm) + '</td>'
+        + '<td>' + ratio(r.pb, 2) + '</td>'
+        + '<td class="' + (isNum(r.roe_ttm) && r.roe_ttm > 0 ? 'up' : 'dim') + '">' + pct(r.roe_ttm) + '</td>'
+        + '</tr>';
+    });
+    html += '</tbody></table>';
+    var keep = body.scrollTop;
+    body.innerHTML = html;
+    body.scrollTop = keep;
+    Array.prototype.forEach.call(body.querySelectorAll('th[data-col]'), function (th) {
+      th.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var key = th.getAttribute('data-col');
+        if (state.sortKey === key) state.sortDir = -state.sortDir;
+        else { state.sortKey = key; state.sortDir = key === 'name' ? 1 : -1; }
+        render(rows);
+      });
+    });
+  }
+
+  function paint() {
+    var ctx = state.ctx;
+    var env = ctx && ctx.data && ctx.data.members;
+    var err = ctx && ctx.meta && ctx.meta.portErrors && ctx.meta.portErrors.members;
+    var bound = ctx && ctx.meta && ctx.meta.boundPorts && ctx.meta.boundPorts.indexOf('members') >= 0;
+    if (err) { showError(err); return; }
+    if (!env) {
+      if (bound || (ctx && ctx.meta && ctx.meta.isFetching)) showLoading();
+      else showUnbound();
+      return;
+    }
+    var rows = env.rows || [];
+    if (!rows.length) { showEmpty(); return; }
+    render(rows);
+  }
+
+  function onData(ctx) {
+    state.ctx = ctx;
+    state.params = (ctx && ctx.params) || {};
+    if (state.params.title) titleEl.textContent = String(state.params.title);
+    buildChips();
+    paint();
+  }
+  if (W) W.onData(onData); else onData(null);
+})();
+</script>
+</body>
+</html>

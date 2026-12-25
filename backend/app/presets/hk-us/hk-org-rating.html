@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<script type="application/json" data-wm-manifest>
+{
+  "inputs": {
+    "rating": {
+      "label": "港股机构评级",
+      "shape": "table",
+      "requiredFields": ["org_name", "rating_name"]
+    },
+    "quote": {
+      "label": "标的现价快照",
+      "shape": "table",
+      "requiredFields": ["symbol", "close"]
+    }
+  },
+  "paramsSchema": {
+    "title": { "type": "string", "label": "标题", "default": "机构评级" },
+    "symbol": { "type": "string", "label": "标的代码", "default": "00700" },
+    "limit": { "type": "number", "label": "条数", "default": 20 },
+    "symbols": {
+      "type": "array",
+      "label": "切换标的",
+      "default": [
+        { "symbol": "00700", "label": "腾讯" },
+        { "symbol": "09988", "label": "阿里" },
+        { "symbol": "03690", "label": "美团" },
+        { "symbol": "01810", "label": "小米" }
+      ]
+    }
+  },
+  "defaultParams": {
+    "title": "机构评级",
+    "symbol": "00700",
+    "limit": 20,
+    "symbols": [
+      { "symbol": "00700", "label": "腾讯" },
+      { "symbol": "09988", "label": "阿里" },
+      { "symbol": "03690", "label": "美团" },
+      { "symbol": "01810", "label": "小米" }
+    ]
+  },
+  "defaultBindings": {
+    "rating": {
+      "type": "query",
+      "refreshIntervalSec": 600,
+      "query": {
+        "sourceType": "wmshare",
+        "mode": "api",
+        "operation": "intl.query_org_rating",
+        "args": { "symbol": { "$param": "symbol" }, "limit": { "$param": "limit" } }
+      }
+    },
+    "quote": {
+      "type": "query",
+      "refreshIntervalSec": 120,
+      "query": {
+        "sourceType": "wmshare",
+        "mode": "api",
+        "operation": "kline.snapshot",
+        "args": { "symbol": { "$param": "symbol" } }
+      }
+    }
+  },
+  "defaultLayout": { "w": 12, "h": 13, "minW": 8, "minH": 8 }
+}
+</script>
+<style>
+  html, body { margin:0; width:100%; height:100%; overflow:hidden; background:#141414; }
+  .or-root { width:100%; height:100%; box-sizing:border-box; padding:15px 18px 10px; display:flex; flex-direction:column; color:#d8d8d8; font-family:Inter,"PingFang SC","Microsoft YaHei",system-ui,sans-serif; overflow:hidden; background:#141414; }
+  .or-head { flex:0 0 auto; display:flex; align-items:center; justify-content:flex-start; gap:8px; font-size:11.5px; font-weight:500; letter-spacing:0.04em; color:#9c9c9c; }
+  .or-title { display:flex; align-items:center; gap:6px; white-space:nowrap; }
+  .or-tabs { flex:0 0 auto; display:flex; align-items:center; justify-content:flex-start; gap:4px; margin-top:10px; }
+  .or-tab { font:inherit; font-size:10.5px; letter-spacing:0; padding:2px 9px; border-radius:5px; background:rgba(255,255,255,0.05); color:#8a8a8a; border:1px solid rgba(255,255,255,0.08); cursor:pointer; white-space:nowrap; }
+  .or-tab:hover { color:#d8d8d8; border-color:rgba(255,255,255,0.2); }
+  .or-tab.on { background:rgba(239,68,56,0.16); color:#f2b3ac; border-color:rgba(239,68,56,0.4); }
+  .or-stats { flex:0 0 auto; display:flex; align-items:baseline; gap:16px; margin-top:11px; flex-wrap:wrap; font-size:11px; color:#7d7d7d; }
+  .or-big { font-size:21px; font-weight:600; color:#ededed; letter-spacing:-0.02em; font-variant-numeric:tabular-nums; }
+  .or-kv b { color:#c8c8c8; font-weight:500; margin-left:4px; font-variant-numeric:tabular-nums; }
+  .up { color:#e24b3b; }
+  .down { color:#2db572; }
+  .flat { color:#8a8a8a; }
+  .or-body { flex:1 1 auto; min-height:0; overflow:auto; margin-top:8px; background:#141414; }
+  .or-body::-webkit-scrollbar { width:6px; height:6px; }
+  .or-body::-webkit-scrollbar-thumb { background:rgba(255,255,255,0.12); border-radius:3px; }
+  .or-body::-webkit-scrollbar-track { background:transparent; }
+  table.or-tb { width:100%; border-collapse:separate; border-spacing:0; font-size:11.5px; font-variant-numeric:tabular-nums; }
+  table.or-tb thead { position:relative; z-index:4; }
+  table.or-tb th { position:sticky; top:0; z-index:4; background-color:#141414; background-clip:padding-box; color:#7a7a7a; font-weight:500; font-size:10.5px; padding:5px 8px 6px; border-bottom:0; box-shadow:inset 0 -1px 0 rgba(255,255,255,0.09); text-align:right; white-space:nowrap; }
+  table.or-tb th.l { text-align:left; }
+  table.or-tb td { padding:6px 8px; text-align:right; border-bottom:1px solid rgba(255,255,255,0.045); white-space:nowrap; }
+  table.or-tb td.l { text-align:left; }
+  table.or-tb tr:hover td { background:rgba(255,255,255,0.025); }
+  .org { color:#dedede; }
+  .rt { display:inline-block; font-size:10px; padding:0 6px; line-height:16px; border-radius:3px; border:1px solid; }
+  .rt.bull { color:#e2746a; border-color:rgba(226,75,59,0.4); background:rgba(226,75,59,0.1); }
+  .rt.bear { color:#5cc893; border-color:rgba(45,181,114,0.4); background:rgba(45,181,114,0.1); }
+  .rt.mid { color:#a0a0a0; border-color:rgba(255,255,255,0.16); background:rgba(255,255,255,0.05); }
+  .dt { color:#6f6f6f; font-size:10.5px; }
+  .st-wrap { display:flex; align-items:center; justify-content:center; height:100%; min-height:110px; padding:8px; box-sizing:border-box; }
+  .st-box { width:100%; box-sizing:border-box; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.09); border-radius:8px; padding:14px 16px; text-align:left; }
+  .st-title { font-size:12px; color:#e08a80; font-weight:600; margin-bottom:8px; }
+  .st-msg { font-size:11.5px; color:#b9b9b9; line-height:1.6; word-break:break-word; white-space:pre-wrap; max-height:160px; overflow:auto; }
+  .st-hint { font-size:11px; color:#7f7f7f; line-height:1.6; margin-top:6px; white-space:pre-wrap; word-break:break-word; }
+  .st-btn { margin-top:12px; font:inherit; font-size:11px; padding:4px 12px; border-radius:5px; background:rgba(239,68,56,0.16); color:#f2b3ac; border:1px solid rgba(239,68,56,0.36); cursor:pointer; }
+  .st-load { font-size:11.5px; color:#7f7f7f; letter-spacing:0.03em; }
+</style>
+</head>
+<body>
+<div class="or-root">
+  <div class="or-head">
+    <span class="or-title"><span style="color:#ef4438">■</span> <span id="or-title">机构评级</span></span>
+  </div>
+  <div class="or-tabs" id="or-tabs"></div>
+  <div class="or-stats" id="or-stats"></div>
+  <div class="or-body" id="or-body"></div>
+</div>
+<script>
+(function () {
+  var W = window.WmWidget;
+  var body = document.getElementById('or-body');
+  var statsEl = document.getElementById('or-stats');
+  var tabsEl = document.getElementById('or-tabs');
+  var titleEl = document.getElementById('or-title');
+  var state = { ctx: null, params: {}, tabSig: '' };
+
+  function isNum(v) { return v !== null && v !== undefined && v !== '' && !isNaN(v); }
+  function esc(s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); }
+  function price(v) { if (!isNum(v)) return '—'; return Math.abs(v) >= 1 ? v.toFixed(2) : v.toFixed(3); }
+  function pct(v) { return isNum(v) ? (v >= 0 ? '+' : '') + (v * 100).toFixed(2) + '%' : '—'; }
+  function dir(v) { return isNum(v) ? (v > 0 ? 'up' : (v < 0 ? 'down' : 'flat')) : 'flat'; }
+  function kind(name) {
+    var s = String(name || '');
+    if (/卖出|减持|跑输|回避|弱于/.test(s)) return 'bear';
+    if (/买入|增持|推荐|跑赢|强烈|优于|看好|吸纳|收集/.test(s)) return 'bull';
+    return 'mid';
+  }
+
+  function box(inner) {
+    body.innerHTML = '<div class="st-wrap"><div class="st-box">' + inner + '</div></div>';
+    var b = body.querySelector('.st-btn');
+    if (b) b.addEventListener('click', function (e) { e.stopPropagation(); b.textContent = '正在重试…'; if (W) W.retryData(); });
+  }
+  function showError(err) {
+    statsEl.innerHTML = '';
+    box('<div class="st-title" data-testid="card-data-error">数据获取异常</div>'
+      + '<div class="st-msg">' + esc(err && err.message ? err.message : '接口返回错误') + '</div>'
+      + (err && err.hint ? '<div class="st-hint">' + esc(err.hint) + '</div>' : '')
+      + '<button class="st-btn" data-no-drag>重新获取</button>');
+  }
+  function showUnbound() { statsEl.innerHTML = ''; box('<div class="st-load" data-testid="card-data-unbound">尚未绑定数据接口（端口 rating）</div>'); }
+  function showLoading() { statsEl.innerHTML = ''; box('<div class="st-load" data-testid="card-data-loading">正在获取机构评级…</div>'); }
+  function showEmpty() { statsEl.innerHTML = ''; box('<div class="st-load" data-testid="card-data-empty">暂无数据（接口正常返回 0 条）</div><button class="st-btn" data-no-drag>刷新</button>'); }
+
+  function buildTabs() {
+    var p = state.params || {};
+    var list = Array.isArray(p.symbols) && p.symbols.length ? p.symbols : [{ symbol: p.symbol, label: p.symbol }];
+    var sig = list.map(function (s) { return (s && s.symbol) || s; }).join('|') + '#' + p.symbol;
+    if (sig === state.tabSig) { mark(); return; }
+    state.tabSig = sig;
+    tabsEl.innerHTML = '';
+    list.forEach(function (s) {
+      var sym = typeof s === 'string' ? s : s.symbol;
+      var lab = typeof s === 'string' ? s : (s.label || s.symbol);
+      var b = document.createElement('button');
+      b.className = 'or-tab';
+      b.setAttribute('data-sym', sym);
+      b.setAttribute('data-no-drag', '');
+      b.textContent = lab;
+      b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        if (W) W.setParam('symbol', sym);
+        else { state.params.symbol = sym; mark(); }
+      });
+      tabsEl.appendChild(b);
+    });
+    mark();
+  }
+  function mark() {
+    var cur = String((state.params || {}).symbol);
+    Array.prototype.forEach.call(tabsEl.children, function (c) {
+      c.className = 'or-tab' + (c.getAttribute('data-sym') === cur ? ' on' : '');
+    });
+  }
+
+  function render(rows, quoteRows, quoteErr) {
+    var cur = null;
+    if (quoteRows && quoteRows.length) {
+      var q = quoteRows[0];
+      for (var i = 0; i < quoteRows.length; i++) {
+        if (String(quoteRows[i].symbol) === String((state.params || {}).symbol)) { q = quoteRows[i]; break; }
+      }
+      cur = isNum(q.close) ? q.close : null;
+    }
+    var sorted = rows.slice().sort(function (a, b) { return String(a.publish_date) < String(b.publish_date) ? 1 : -1; });
+    var covered = sorted.length, withTp = 0, tpSum = 0, upSum = 0, upCnt = 0, bulls = 0;
+    sorted.forEach(function (r) {
+      if (kind(r.rating_name) === 'bull') bulls++;
+      if (isNum(r.target_price) && r.target_price > 0) {
+        withTp++; tpSum += r.target_price;
+        if (cur) { upSum += (r.target_price / cur - 1); upCnt++; }
+      }
+    });
+    var avgTp = withTp ? tpSum / withTp : null;
+    var avgUp = upCnt ? upSum / upCnt : null;
+    statsEl.innerHTML =
+      '<span class="or-big">' + price(cur) + '</span>'
+      + '<span class="or-kv">覆盖<b>' + covered + '</b></span>'
+      + '<span class="or-kv">看多<b>' + bulls + '</b></span>'
+      + '<span class="or-kv">平均目标价<b>' + (isNum(avgTp) ? avgTp.toFixed(2) : '—') + '</b></span>'
+      + '<span class="or-kv">平均隐含空间<b class="' + dir(avgUp) + '">' + pct(avgUp) + '</b></span>'
+      + (quoteErr ? '<span class="or-kv" style="color:#e08a80">现价获取异常，隐含空间暂不计算</span>' : '');
+
+    var html = '<table class="or-tb"><thead><tr><th class="l">机构</th><th>评级</th><th>目标价</th><th>隐含空间</th><th>日期</th></tr></thead><tbody>';
+    sorted.forEach(function (r) {
+      var up = isNum(r.target_price) && cur ? (r.target_price / cur - 1) : null;
+      html += '<tr>'
+        + '<td class="l"><span class="org">' + esc(r.org_name || '—') + '</span></td>'
+        + '<td><span class="rt ' + kind(r.rating_name) + '">' + esc(r.rating_name || '—') + '</span></td>'
+        + '<td>' + (isNum(r.target_price) && r.target_price > 0 ? price(r.target_price) : '<span class="dt">—</span>') + '</td>'
+        + '<td class="' + dir(up) + '">' + pct(up) + '</td>'
+        + '<td class="dt">' + esc(r.publish_date || '') + '</td>'
+        + '</tr>';
+    });
+    html += '</tbody></table>';
+    var keep = body.scrollTop;
+    body.innerHTML = html;
+    body.scrollTop = keep;
+  }
+
+  function paint() {
+    var ctx = state.ctx;
+    var env = ctx && ctx.data && ctx.data.rating;
+    var q = ctx && ctx.data && ctx.data.quote;
+    var errs = (ctx && ctx.meta && ctx.meta.portErrors) || {};
+    var err = errs.rating;
+    var bound = ctx && ctx.meta && ctx.meta.boundPorts && ctx.meta.boundPorts.indexOf('rating') >= 0;
+    if (err) { showError(err); return; }
+    if (!env) {
+      if (bound || (ctx && ctx.meta && ctx.meta.isFetching)) showLoading();
+      else showUnbound();
+      return;
+    }
+    var rows = env.rows || [];
+    if (!rows.length) { showEmpty(); return; }
+    render(rows, (q && q.rows) || [], !!errs.quote);
+  }
+
+  function onData(ctx) {
+    state.ctx = ctx;
+    state.params = (ctx && ctx.params) || {};
+    if (state.params.title) titleEl.textContent = String(state.params.title);
+    buildTabs();
+    paint();
+  }
+  if (W) W.onData(onData); else onData(null);
+})();
+</script>
+</body>
+</html>

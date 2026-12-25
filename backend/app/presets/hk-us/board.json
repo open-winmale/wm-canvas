@@ -1,0 +1,927 @@
+{
+  "page": {
+    "id": "page-hk-us",
+    "name": "港股美股精选",
+    "description": "基于同一批官方模板创建的独立卡片，各改各的互不影响",
+    "icon": "globe",
+    "theme": "dark-cards",
+    "gridConfig": {
+      "cols": 24,
+      "rowHeight": 28,
+      "marginX": 20,
+      "marginY": 18,
+      "paddingX": 16,
+      "paddingY": 16
+    },
+    "context": {
+      "symbol": "NVDA"
+    }
+  },
+  "cards": [
+    {
+      "cardId": "card-hk-us-kb",
+      "placementId": "plc-hk-us-kb",
+      "name": "港美市场 · 知识图",
+      "description": "港股 vs 美股交易规则知识对照：24 小时北京时间时段轴（含实时「现在」指针）+ 两市场实时开闭市状态与倒计时 + 货币/交易单位/涨跌限制/交收/印花税/涨跌配色对照。",
+      "htmlFile": "hk-knowledge.html",
+      "manifest": {
+        "inputs": {},
+        "paramsSchema": {
+          "title": {
+            "type": "string",
+            "label": "标题",
+            "default": "港美市场 · 知识图"
+          }
+        },
+        "defaultParams": {
+          "title": "港美市场 · 知识图"
+        },
+        "defaultBindings": {},
+        "defaultLayout": {
+          "w": 6,
+          "h": 8,
+          "minW": 4,
+          "minH": 6
+        }
+      },
+      "params": {
+        "timeZone": "Asia/Hong_Kong",
+        "title": "港美市场 · 知识图"
+      },
+      "bindings": {},
+      "defaultLayout": {
+        "w": 6,
+        "h": 8,
+        "minW": 3,
+        "minH": 5
+      },
+      "placement": {
+        "x": 0,
+        "y": 0,
+        "w": 9,
+        "h": 8,
+        "minW": 1,
+        "minH": 1,
+        "locked": false
+      }
+    },
+    {
+      "cardId": "card-hk-us-radar",
+      "placementId": "plc-hk-us-radar",
+      "name": "港美精选 · 行情雷达",
+      "description": "kline.snapshot 多标的快照表，港股/美股过滤、点击表头排序、今日涨跌底色条。",
+      "htmlFile": "hk-radar.html",
+      "manifest": {
+        "inputs": {
+          "quote": {
+            "label": "港美精选行情快照",
+            "shape": "table",
+            "requiredFields": [
+              "symbol",
+              "name",
+              "close",
+              "percent"
+            ]
+          }
+        },
+        "paramsSchema": {
+          "title": {
+            "type": "string",
+            "label": "标题",
+            "default": "港美精选 · 行情雷达"
+          },
+          "symbols": {
+            "type": "array",
+            "label": "标的池",
+            "default": [
+              "00700",
+              "09988",
+              "03690",
+              "01810",
+              "09618",
+              "09999",
+              "NVDA",
+              "AAPL",
+              "MSFT",
+              "TSLA",
+              "META",
+              "GOOGL"
+            ]
+          }
+        },
+        "defaultParams": {
+          "title": "港美精选 · 行情雷达",
+          "symbols": [
+            "00700",
+            "09988",
+            "03690",
+            "01810",
+            "09618",
+            "09999",
+            "NVDA",
+            "AAPL",
+            "MSFT",
+            "TSLA",
+            "META",
+            "GOOGL"
+          ]
+        },
+        "defaultBindings": {
+          "quote": {
+            "type": "query",
+            "refreshIntervalSec": 90,
+            "query": {
+              "sourceType": "wmshare",
+              "mode": "api",
+              "operation": "kline.snapshot",
+              "args": {
+                "symbol": {
+                  "$param": "symbols"
+                }
+              }
+            }
+          }
+        },
+        "defaultLayout": {
+          "w": 18,
+          "h": 12,
+          "minW": 8,
+          "minH": 6
+        }
+      },
+      "params": {
+        "title": "港美精选 · 行情雷达",
+        "symbols": [
+          "00700",
+          "09988",
+          "03690",
+          "01810",
+          "09618",
+          "09999",
+          "NVDA",
+          "AAPL",
+          "MSFT",
+          "TSLA",
+          "META",
+          "GOOGL"
+        ]
+      },
+      "bindings": {
+        "quote": {
+          "type": "query",
+          "refreshIntervalSec": 90,
+          "query": {
+            "sourceType": "wmshare",
+            "mode": "api",
+            "operation": "kline.snapshot",
+            "args": {
+              "symbol": {
+                "$param": "symbols"
+              }
+            }
+          }
+        }
+      },
+      "defaultLayout": {
+        "w": 18,
+        "h": 12,
+        "minW": 8,
+        "minH": 6
+      },
+      "placement": {
+        "x": 9,
+        "y": 0,
+        "w": 15,
+        "h": 8,
+        "minW": 8,
+        "minH": 6,
+        "locked": false
+      }
+    },
+    {
+      "cardId": "card-hk-us-kline",
+      "placementId": "plc-hk-us-kline",
+      "name": "主图 · 港美精选 K 线",
+      "description": "kline.bars 日 K 蜡烛图，港美个股 Tab 切换 + 60/150/300 日区间 + MA5/MA20 与成交量。",
+      "htmlFile": "hk-main-kline.html",
+      "manifest": {
+        "inputs": {
+          "bars": {
+            "label": "日K序列",
+            "shape": "table",
+            "requiredFields": [
+              "date",
+              "open",
+              "high",
+              "low",
+              "close",
+              "volume"
+            ]
+          }
+        },
+        "paramsSchema": {
+          "title": {
+            "type": "string",
+            "label": "标题",
+            "default": "港美精选 · 主图"
+          },
+          "symbol": {
+            "type": "string",
+            "label": "标的代码",
+            "default": "NVDA"
+          },
+          "n": {
+            "type": "number",
+            "label": "K线天数",
+            "default": 150
+          },
+          "symbols": {
+            "type": "array",
+            "label": "切换标的",
+            "default": [
+              {
+                "symbol": "NVDA",
+                "label": "英伟达"
+              },
+              {
+                "symbol": "AAPL",
+                "label": "苹果"
+              },
+              {
+                "symbol": "MSFT",
+                "label": "微软"
+              },
+              {
+                "symbol": "TSLA",
+                "label": "特斯拉"
+              },
+              {
+                "symbol": "00700",
+                "label": "腾讯"
+              },
+              {
+                "symbol": "09988",
+                "label": "阿里"
+              },
+              {
+                "symbol": "03690",
+                "label": "美团"
+              },
+              {
+                "symbol": "01810",
+                "label": "小米"
+              }
+            ]
+          }
+        },
+        "defaultParams": {
+          "title": "港美精选 · 主图",
+          "symbol": "NVDA",
+          "n": 150,
+          "symbols": [
+            {
+              "symbol": "NVDA",
+              "label": "英伟达"
+            },
+            {
+              "symbol": "AAPL",
+              "label": "苹果"
+            },
+            {
+              "symbol": "MSFT",
+              "label": "微软"
+            },
+            {
+              "symbol": "TSLA",
+              "label": "特斯拉"
+            },
+            {
+              "symbol": "00700",
+              "label": "腾讯"
+            },
+            {
+              "symbol": "09988",
+              "label": "阿里"
+            },
+            {
+              "symbol": "03690",
+              "label": "美团"
+            },
+            {
+              "symbol": "01810",
+              "label": "小米"
+            }
+          ]
+        },
+        "defaultBindings": {
+          "bars": {
+            "type": "query",
+            "refreshIntervalSec": 120,
+            "query": {
+              "sourceType": "wmshare",
+              "mode": "api",
+              "operation": "kline.bars",
+              "args": {
+                "symbol": {
+                  "$param": "symbol"
+                },
+                "n": {
+                  "$param": "n"
+                },
+                "freq": "D"
+              }
+            }
+          }
+        },
+        "defaultLayout": {
+          "w": 15,
+          "h": 17,
+          "minW": 8,
+          "minH": 8
+        }
+      },
+      "params": {
+        "title": "港美精选 · 主图",
+        "symbol": "NVDA",
+        "n": 150,
+        "symbols": [
+          {
+            "symbol": "NVDA",
+            "label": "英伟达"
+          },
+          {
+            "symbol": "AAPL",
+            "label": "苹果"
+          },
+          {
+            "symbol": "MSFT",
+            "label": "微软"
+          },
+          {
+            "symbol": "TSLA",
+            "label": "特斯拉"
+          },
+          {
+            "symbol": "00700",
+            "label": "腾讯"
+          },
+          {
+            "symbol": "09988",
+            "label": "阿里"
+          },
+          {
+            "symbol": "03690",
+            "label": "美团"
+          },
+          {
+            "symbol": "01810",
+            "label": "小米"
+          }
+        ]
+      },
+      "bindings": {
+        "bars": {
+          "type": "query",
+          "refreshIntervalSec": 120,
+          "query": {
+            "sourceType": "wmshare",
+            "mode": "api",
+            "operation": "kline.bars",
+            "args": {
+              "symbol": {
+                "$param": "symbol"
+              },
+              "n": {
+                "$param": "n"
+              },
+              "freq": "D"
+            }
+          }
+        }
+      },
+      "defaultLayout": {
+        "w": 15,
+        "h": 17,
+        "minW": 8,
+        "minH": 8
+      },
+      "placement": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 9,
+        "minW": 8,
+        "minH": 8,
+        "locked": false
+      }
+    },
+    {
+      "cardId": "card-hk-us-hold",
+      "placementId": "plc-hk-us-hold",
+      "name": "南向资金 · 港股通持股",
+      "description": "intl.hk_hold 南向港股通持股日频序列：占发行股比折线 + 持股量柱，个股 Tab 切换（含图表尺寸自愈与 SVG 兜底）。",
+      "htmlFile": "hk-south-hold.html",
+      "manifest": {
+        "inputs": {
+          "hold": {
+            "label": "南向持股序列",
+            "shape": "table",
+            "requiredFields": [
+              "date",
+              "ratio",
+              "vol"
+            ]
+          }
+        },
+        "paramsSchema": {
+          "title": {
+            "type": "string",
+            "label": "标题",
+            "default": "南向持股"
+          },
+          "symbol": {
+            "type": "string",
+            "label": "标的代码",
+            "default": "00700"
+          },
+          "limit": {
+            "type": "number",
+            "label": "天数",
+            "default": 40
+          },
+          "symbols": {
+            "type": "array",
+            "label": "切换标的",
+            "default": [
+              {
+                "symbol": "00700",
+                "label": "腾讯"
+              },
+              {
+                "symbol": "09988",
+                "label": "阿里"
+              },
+              {
+                "symbol": "03690",
+                "label": "美团"
+              },
+              {
+                "symbol": "01810",
+                "label": "小米"
+              },
+              {
+                "symbol": "09618",
+                "label": "京东"
+              },
+              {
+                "symbol": "09999",
+                "label": "网易"
+              }
+            ]
+          }
+        },
+        "defaultParams": {
+          "title": "南向持股",
+          "symbol": "00700",
+          "limit": 40,
+          "symbols": [
+            {
+              "symbol": "00700",
+              "label": "腾讯"
+            },
+            {
+              "symbol": "09988",
+              "label": "阿里"
+            },
+            {
+              "symbol": "03690",
+              "label": "美团"
+            },
+            {
+              "symbol": "01810",
+              "label": "小米"
+            },
+            {
+              "symbol": "09618",
+              "label": "京东"
+            },
+            {
+              "symbol": "09999",
+              "label": "网易"
+            }
+          ]
+        },
+        "defaultBindings": {
+          "hold": {
+            "type": "query",
+            "refreshIntervalSec": 300,
+            "query": {
+              "sourceType": "wmshare",
+              "mode": "api",
+              "operation": "intl.hk_hold",
+              "args": {
+                "symbol": {
+                  "$param": "symbol"
+                },
+                "limit": {
+                  "$param": "limit"
+                }
+              }
+            }
+          }
+        },
+        "defaultLayout": {
+          "w": 9,
+          "h": 12,
+          "minW": 6,
+          "minH": 9
+        }
+      },
+      "params": {
+        "title": "南向持股",
+        "symbol": "09988",
+        "limit": 40,
+        "symbols": [
+          {
+            "symbol": "00700",
+            "label": "腾讯"
+          },
+          {
+            "symbol": "09988",
+            "label": "阿里"
+          },
+          {
+            "symbol": "03690",
+            "label": "美团"
+          },
+          {
+            "symbol": "01810",
+            "label": "小米"
+          },
+          {
+            "symbol": "09618",
+            "label": "京东"
+          },
+          {
+            "symbol": "09999",
+            "label": "网易"
+          }
+        ]
+      },
+      "bindings": {
+        "hold": {
+          "type": "query",
+          "refreshIntervalSec": 300,
+          "query": {
+            "sourceType": "wmshare",
+            "mode": "api",
+            "operation": "intl.hk_hold",
+            "args": {
+              "symbol": {
+                "$param": "symbol"
+              },
+              "limit": {
+                "$param": "limit"
+              }
+            }
+          }
+        }
+      },
+      "defaultLayout": {
+        "w": 9,
+        "h": 17,
+        "minW": 6,
+        "minH": 9
+      },
+      "placement": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 9,
+        "minW": 6,
+        "minH": 9,
+        "locked": false
+      }
+    },
+    {
+      "cardId": "card-hk-us-value",
+      "placementId": "plc-hk-us-value",
+      "name": "恒指龙头 · 估值榜",
+      "description": "index.members 恒生指数成分股估值横向榜：市值/PE/PB/ROE 排序切换，可点击表头二次排序。",
+      "htmlFile": "hk-hsi-value.html",
+      "manifest": {
+        "inputs": {
+          "members": {
+            "label": "指数成分估值表",
+            "shape": "table",
+            "requiredFields": [
+              "symbol",
+              "name",
+              "close",
+              "mv",
+              "pe_ttm"
+            ]
+          }
+        },
+        "paramsSchema": {
+          "title": {
+            "type": "string",
+            "label": "标题",
+            "default": "恒指龙头 · 估值榜"
+          },
+          "key": {
+            "type": "string",
+            "label": "指数键",
+            "default": "index.hsi"
+          },
+          "sort_by": {
+            "type": "string",
+            "label": "排序字段",
+            "default": "mv"
+          },
+          "top_n": {
+            "type": "number",
+            "label": "成分数",
+            "default": 30
+          }
+        },
+        "defaultParams": {
+          "title": "恒指龙头 · 估值榜",
+          "key": "index.hsi",
+          "sort_by": "mv",
+          "top_n": 30
+        },
+        "defaultBindings": {
+          "members": {
+            "type": "query",
+            "refreshIntervalSec": 180,
+            "query": {
+              "sourceType": "wmshare",
+              "mode": "api",
+              "operation": "index.members",
+              "args": {
+                "key": {
+                  "$param": "key"
+                },
+                "sort_by": {
+                  "$param": "sort_by"
+                },
+                "top_n": {
+                  "$param": "top_n"
+                }
+              }
+            }
+          }
+        },
+        "defaultLayout": {
+          "w": 12,
+          "h": 14,
+          "minW": 8,
+          "minH": 8
+        }
+      },
+      "params": {
+        "title": "恒指龙头 · 估值榜",
+        "key": "index.hsi",
+        "sort_by": "mv",
+        "top_n": 30
+      },
+      "bindings": {
+        "members": {
+          "type": "query",
+          "refreshIntervalSec": 180,
+          "query": {
+            "sourceType": "wmshare",
+            "mode": "api",
+            "operation": "index.members",
+            "args": {
+              "key": {
+                "$param": "key"
+              },
+              "sort_by": {
+                "$param": "sort_by"
+              },
+              "top_n": {
+                "$param": "top_n"
+              }
+            }
+          }
+        }
+      },
+      "defaultLayout": {
+        "w": 12,
+        "h": 14,
+        "minW": 8,
+        "minH": 8
+      },
+      "placement": {
+        "x": 0,
+        "y": 17,
+        "w": 12,
+        "h": 13,
+        "minW": 8,
+        "minH": 8,
+        "locked": false
+      }
+    },
+    {
+      "cardId": "card-hk-us-rating",
+      "placementId": "plc-hk-us-rating",
+      "name": "机构评级 · 目标价与隐含空间",
+      "description": "intl.query_org_rating + kline.snapshot 现价：机构评级、目标价与隐含空间，按发布日期倒序。",
+      "htmlFile": "hk-org-rating.html",
+      "manifest": {
+        "inputs": {
+          "rating": {
+            "label": "港股机构评级",
+            "shape": "table",
+            "requiredFields": [
+              "org_name",
+              "rating_name"
+            ]
+          },
+          "quote": {
+            "label": "标的现价快照",
+            "shape": "table",
+            "requiredFields": [
+              "symbol",
+              "close"
+            ]
+          }
+        },
+        "paramsSchema": {
+          "title": {
+            "type": "string",
+            "label": "标题",
+            "default": "机构评级"
+          },
+          "symbol": {
+            "type": "string",
+            "label": "标的代码",
+            "default": "00700"
+          },
+          "limit": {
+            "type": "number",
+            "label": "条数",
+            "default": 20
+          },
+          "symbols": {
+            "type": "array",
+            "label": "切换标的",
+            "default": [
+              {
+                "symbol": "00700",
+                "label": "腾讯"
+              },
+              {
+                "symbol": "09988",
+                "label": "阿里"
+              },
+              {
+                "symbol": "03690",
+                "label": "美团"
+              },
+              {
+                "symbol": "01810",
+                "label": "小米"
+              }
+            ]
+          }
+        },
+        "defaultParams": {
+          "title": "机构评级",
+          "symbol": "00700",
+          "limit": 20,
+          "symbols": [
+            {
+              "symbol": "00700",
+              "label": "腾讯"
+            },
+            {
+              "symbol": "09988",
+              "label": "阿里"
+            },
+            {
+              "symbol": "03690",
+              "label": "美团"
+            },
+            {
+              "symbol": "01810",
+              "label": "小米"
+            }
+          ]
+        },
+        "defaultBindings": {
+          "rating": {
+            "type": "query",
+            "refreshIntervalSec": 600,
+            "query": {
+              "sourceType": "wmshare",
+              "mode": "api",
+              "operation": "intl.query_org_rating",
+              "args": {
+                "symbol": {
+                  "$param": "symbol"
+                },
+                "limit": {
+                  "$param": "limit"
+                }
+              }
+            }
+          },
+          "quote": {
+            "type": "query",
+            "refreshIntervalSec": 120,
+            "query": {
+              "sourceType": "wmshare",
+              "mode": "api",
+              "operation": "kline.snapshot",
+              "args": {
+                "symbol": {
+                  "$param": "symbol"
+                }
+              }
+            }
+          }
+        },
+        "defaultLayout": {
+          "w": 12,
+          "h": 13,
+          "minW": 8,
+          "minH": 8
+        }
+      },
+      "params": {
+        "title": "机构评级",
+        "symbol": "00700",
+        "limit": 20,
+        "symbols": [
+          {
+            "symbol": "00700",
+            "label": "腾讯"
+          },
+          {
+            "symbol": "09988",
+            "label": "阿里"
+          },
+          {
+            "symbol": "03690",
+            "label": "美团"
+          },
+          {
+            "symbol": "01810",
+            "label": "小米"
+          }
+        ]
+      },
+      "bindings": {
+        "rating": {
+          "type": "query",
+          "refreshIntervalSec": 600,
+          "query": {
+            "sourceType": "wmshare",
+            "mode": "api",
+            "operation": "intl.query_org_rating",
+            "args": {
+              "symbol": {
+                "$param": "symbol"
+              },
+              "limit": {
+                "$param": "limit"
+              }
+            }
+          }
+        },
+        "quote": {
+          "type": "query",
+          "refreshIntervalSec": 120,
+          "query": {
+            "sourceType": "wmshare",
+            "mode": "api",
+            "operation": "kline.snapshot",
+            "args": {
+              "symbol": {
+                "$param": "symbol"
+              }
+            }
+          }
+        }
+      },
+      "defaultLayout": {
+        "w": 12,
+        "h": 13,
+        "minW": 8,
+        "minH": 8
+      },
+      "placement": {
+        "x": 12,
+        "y": 17,
+        "w": 12,
+        "h": 13,
+        "minW": 8,
+        "minH": 8,
+        "locked": false
+      }
+    }
+  ]
+}

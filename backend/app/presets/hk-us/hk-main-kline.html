@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<script type="application/json" data-wm-manifest>
+{
+  "inputs": {
+    "bars": {
+      "label": "日K序列",
+      "shape": "table",
+      "requiredFields": ["date", "open", "high", "low", "close", "volume"]
+    }
+  },
+  "paramsSchema": {
+    "title": { "type": "string", "label": "标题", "default": "港美精选 · 主图" },
+    "symbol": { "type": "string", "label": "标的代码", "default": "NVDA" },
+    "n": { "type": "number", "label": "K线天数", "default": 150 },
+    "symbols": {
+      "type": "array",
+      "label": "切换标的",
+      "default": [
+        { "symbol": "NVDA", "label": "英伟达" },
+        { "symbol": "AAPL", "label": "苹果" },
+        { "symbol": "MSFT", "label": "微软" },
+        { "symbol": "TSLA", "label": "特斯拉" },
+        { "symbol": "00700", "label": "腾讯" },
+        { "symbol": "09988", "label": "阿里" },
+        { "symbol": "03690", "label": "美团" },
+        { "symbol": "01810", "label": "小米" }
+      ]
+    }
+  },
+  "defaultParams": {
+    "title": "港美精选 · 主图",
+    "symbol": "NVDA",
+    "n": 150,
+    "symbols": [
+      { "symbol": "NVDA", "label": "英伟达" },
+      { "symbol": "AAPL", "label": "苹果" },
+      { "symbol": "MSFT", "label": "微软" },
+      { "symbol": "TSLA", "label": "特斯拉" },
+      { "symbol": "00700", "label": "腾讯" },
+      { "symbol": "09988", "label": "阿里" },
+      { "symbol": "03690", "label": "美团" },
+      { "symbol": "01810", "label": "小米" }
+    ]
+  },
+  "defaultBindings": {
+    "bars": {
+      "type": "query",
+      "refreshIntervalSec": 120,
+      "query": {
+        "sourceType": "wmshare",
+        "mode": "api",
+        "operation": "kline.bars",
+        "args": { "symbol": { "$param": "symbol" }, "n": { "$param": "n" }, "freq": "D" }
+      }
+    }
+  },
+  "defaultLayout": { "w": 15, "h": 17, "minW": 8, "minH": 8 }
+}
+</script>
+<style>
+  html, body { margin:0; width:100%; height:100%; overflow:hidden; background:#141414; }
+  .ks-root { width:100%; height:100%; box-sizing:border-box; padding:15px 18px 12px; display:flex; flex-direction:column; color:#d8d8d8; font-family:Inter,"PingFang SC","Microsoft YaHei",system-ui,sans-serif; overflow:hidden; }
+  .ks-head { flex:0 0 auto; display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:11.5px; font-weight:500; letter-spacing:0.04em; color:#9c9c9c; }
+  .ks-title { display:flex; align-items:center; gap:6px; white-space:nowrap; }
+  .ks-periods { display:flex; gap:4px; }
+  .ks-chip { font:inherit; font-size:10.5px; letter-spacing:0; padding:2px 8px; border-radius:5px; background:rgba(255,255,255,0.05); color:#8a8a8a; border:1px solid rgba(255,255,255,0.08); cursor:pointer; transition:all .15s; }
+  .ks-chip:hover { color:#d8d8d8; border-color:rgba(255,255,255,0.2); }
+  .ks-chip.on { background:rgba(239,68,56,0.16); color:#f2b3ac; border-color:rgba(239,68,56,0.4); }
+  .ks-tabs { flex:0 0 auto; display:flex; gap:6px; margin-top:10px; overflow-x:auto; padding-bottom:2px; }
+  .ks-tabs::-webkit-scrollbar { height:0; }
+  .ks-tab { flex:0 0 auto; font:inherit; font-size:11px; letter-spacing:0.02em; padding:3px 10px; border-radius:6px; background:rgba(255,255,255,0.035); color:#9a9a9a; border:1px solid rgba(255,255,255,0.07); cursor:pointer; white-space:nowrap; }
+  .ks-tab:hover { color:#dedede; border-color:rgba(255,255,255,0.18); }
+  .ks-tab.on { background:rgba(239,68,56,0.14); color:#f0b0a8; border-color:rgba(239,68,56,0.36); }
+  .ks-stats { flex:0 0 auto; display:flex; align-items:baseline; gap:16px; margin-top:10px; font-size:11px; color:#7d7d7d; flex-wrap:wrap; }
+  .ks-price { font-size:22px; font-weight:600; color:#ededed; letter-spacing:-0.02em; font-variant-numeric:tabular-nums; }
+  .ks-chg { font-size:12.5px; font-weight:500; font-variant-numeric:tabular-nums; }
+  .up { color:#e24b3b; }
+  .down { color:#2db572; }
+  .flat { color:#8a8a8a; }
+  .ks-kv { font-variant-numeric:tabular-nums; }
+  .ks-kv b { color:#c8c8c8; font-weight:500; margin-left:4px; }
+  .ks-chart { flex:1 1 auto; min-height:0; margin-top:6px; }
+  .st-wrap { display:flex; align-items:center; justify-content:center; flex:1 1 auto; min-height:120px; padding:8px; box-sizing:border-box; }
+  .st-box { width:100%; max-width:560px; box-sizing:border-box; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.09); border-radius:8px; padding:14px 16px; text-align:left; }
+  .st-title { font-size:12px; color:#e08a80; font-weight:600; margin-bottom:8px; }
+  .st-msg { font-size:11.5px; color:#b9b9b9; line-height:1.6; word-break:break-word; white-space:pre-wrap; max-height:160px; overflow:auto; }
+  .st-hint { font-size:11px; color:#7f7f7f; line-height:1.6; margin-top:6px; white-space:pre-wrap; word-break:break-word; }
+  .st-btn { margin-top:12px; font:inherit; font-size:11px; padding:4px 12px; border-radius:5px; background:rgba(239,68,56,0.16); color:#f2b3ac; border:1px solid rgba(239,68,56,0.36); cursor:pointer; }
+  .st-load { font-size:11.5px; color:#7f7f7f; letter-spacing:0.03em; }
+</style>
+</head>
+<body>
+<div class="ks-root">
+  <div class="ks-head">
+    <span class="ks-title"><span style="color:#ef4438">■</span> <span id="ks-title">港美精选 · 主图</span></span>
+    <div class="ks-periods" id="ks-periods"></div>
+  </div>
+  <div class="ks-tabs" id="ks-tabs"></div>
+  <div class="ks-stats" id="ks-stats"></div>
+  <div class="ks-chart" id="ks-chart"></div>
+</div>
+<script>
+(function () {
+  var W = window.WmWidget;
+  var chartEl = document.getElementById('ks-chart');
+  var statsEl = document.getElementById('ks-stats');
+  var tabsEl = document.getElementById('ks-tabs');
+  var periodsEl = document.getElementById('ks-periods');
+  var titleEl = document.getElementById('ks-title');
+  var PERIODS = [{ n: 60, t: '60D' }, { n: 150, t: '150D' }, { n: 300, t: '300D' }];
+  var chart = null;
+  var state = { ctx: null, params: {}, tabSig: '' };
+
+  function isNum(v) { return v !== null && v !== undefined && v !== '' && !isNaN(v); }
+  function esc(s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); }
+  function price(v) { if (!isNum(v)) return '—'; return Math.abs(v) >= 1 ? v.toFixed(2) : v.toFixed(3); }
+  function pct(v) { return isNum(v) ? (v * 100).toFixed(2) + '%' : '—'; }
+  function dir(v) { return isNum(v) ? (v > 0 ? 'up' : (v < 0 ? 'down' : 'flat')) : 'flat'; }
+
+  function clearState() {
+    statsEl.innerHTML = '';
+    chartEl.innerHTML = '';
+    if (chart) { try { chart.dispose(); } catch (e) {} chart = null; }
+  }
+  function box(inner) {
+    clearState();
+    chartEl.innerHTML = '';
+    statsEl.innerHTML = '';
+    var wrap = document.createElement('div');
+    wrap.className = 'st-wrap';
+    wrap.innerHTML = '<div class="st-box">' + inner + '</div>';
+    chartEl.appendChild(wrap);
+    var b = wrap.querySelector('.st-btn');
+    if (b) b.addEventListener('click', function (e) { e.stopPropagation(); b.textContent = '正在重试…'; if (W) W.retryData(); });
+  }
+  function showError(err) {
+    box('<div class="st-title" data-testid="card-data-error">数据获取异常</div>'
+      + '<div class="st-msg">' + esc(err && err.message ? err.message : '接口返回错误') + '</div>'
+      + (err && err.hint ? '<div class="st-hint">' + esc(err.hint) + '</div>' : '')
+      + '<button class="st-btn" data-no-drag>重新获取</button>');
+  }
+  function showUnbound() { box('<div class="st-load" data-testid="card-data-unbound">尚未绑定数据接口（端口 bars）</div>'); }
+  function showLoading() { box('<div class="st-load" data-testid="card-data-loading">正在获取日 K 数据…</div>'); }
+  function showEmpty() { box('<div class="st-load" data-testid="card-data-empty">暂无数据（接口正常返回 0 条）</div><button class="st-btn" data-no-drag>刷新</button>'); }
+
+  function buildChips() {
+    var p = state.params || {};
+    var n = Number(p.n || 150);
+    periodsEl.innerHTML = '';
+    PERIODS.forEach(function (it) {
+      var b = document.createElement('button');
+      b.className = 'ks-chip' + (it.n === n ? ' on' : '');
+      b.textContent = it.t;
+      b.setAttribute('data-no-drag', '');
+      b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        if (Number(state.params.n) === it.n) return;
+        if (W) W.setParam('n', it.n);
+        else { state.params.n = it.n; buildChips(); }
+      });
+      periodsEl.appendChild(b);
+    });
+    var list = Array.isArray(p.symbols) && p.symbols.length ? p.symbols : [{ symbol: p.symbol, label: p.symbol }];
+    var sig = list.map(function (s) { return (s && s.symbol) || s; }).join('|') + '#' + p.symbol;
+    if (sig === state.tabSig) { markTab(); return; }
+    state.tabSig = sig;
+    tabsEl.innerHTML = '';
+    list.forEach(function (s) {
+      var sym = typeof s === 'string' ? s : s.symbol;
+      var lab = typeof s === 'string' ? s : (s.label || s.symbol);
+      var b = document.createElement('button');
+      b.className = 'ks-tab';
+      b.setAttribute('data-sym', sym);
+      b.setAttribute('data-no-drag', '');
+      b.innerHTML = '<span style="font-family:Consolas,monospace;font-size:10px;opacity:.6;margin-right:5px">' + esc(sym) + '</span>' + esc(lab);
+      b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        if (W) W.setParam('symbol', sym);
+        else { state.params.symbol = sym; markTab(); }
+      });
+      tabsEl.appendChild(b);
+    });
+    markTab();
+  }
+  function markTab() {
+    var cur = (state.params || {}).symbol;
+    Array.prototype.forEach.call(tabsEl.children, function (c) {
+      c.className = 'ks-tab' + (c.getAttribute('data-sym') === String(cur) ? ' on' : '');
+    });
+  }
+
+  function ma(arr, period) {
+    var out = [];
+    for (var i = 0; i < arr.length; i++) {
+      if (i < period - 1) { out.push(null); continue; }
+      var s = 0;
+      for (var j = 0; j < period; j++) s += arr[i - j];
+      out.push(+(s / period).toFixed(3));
+    }
+    return out;
+  }
+
+  function renderStats(rows) {
+    var last = rows[rows.length - 1];
+    var first = rows[0];
+    var segPct = isNum(first.close) && isNum(last.close) && first.close ? (last.close / first.close - 1) : null;
+    var hi = -Infinity, lo = Infinity;
+    rows.forEach(function (r) {
+      if (isNum(r.high) && r.high > hi) hi = r.high;
+      if (isNum(r.low) && r.low < lo) lo = r.low;
+    });
+    statsEl.innerHTML =
+      '<span class="ks-price">' + price(last.close) + '</span>'
+      + '<span class="ks-chg ' + dir(segPct) + '">区间 ' + pct(segPct) + '</span>'
+      + '<span class="ks-kv">区间高<b>' + price(hi) + '</b></span>'
+      + '<span class="ks-kv">区间低<b>' + price(lo) + '</b></span>'
+      + '<span class="ks-kv">日涨跌<b class="' + dir(last.percent) + '">' + pct(last.percent) + '</b></span>'
+      + '<span class="ks-kv">最新<b>' + esc(last.date) + '</b></span>';
+  }
+
+  function renderChart(rows) {
+    var dates = [], ohlc = [], vols = [], closes = [];
+    rows.forEach(function (r) {
+      dates.push(String(r.date || '').slice(5));
+      ohlc.push([r.open, r.close, r.low, r.high]);
+      vols.push(r.volume || 0);
+      closes.push(r.close);
+    });
+    var ma5 = ma(closes, 5), ma20 = ma(closes, 20);
+    if (!chart) {
+      if (!window.echarts) { chartEl.innerHTML = '<div class="st-wrap"><div class="st-box"><div class="st-load">当前环境未预载 ECharts，无法绘制 K 线</div></div></div>'; return; }
+      chart = window.echarts.init(chartEl);
+      if (W && W.onCleanup) W.onCleanup(function () { if (chart) { try { chart.dispose(); } catch (e) {} chart = null; } });
+    }
+    chart.setOption({
+      animation: false,
+      backgroundColor: 'transparent',
+      grid: [
+        { left: 8, right: 54, top: 14, height: '58%', containLabel: true },
+        { left: 8, right: 54, top: '74%', height: '16%', containLabel: true }
+      ],
+      tooltip: {
+        trigger: 'axis',
+        axisPointer: { type: 'cross', lineStyle: { color: 'rgba(255,255,255,0.25)' }, crossStyle: { color: 'rgba(255,255,255,0.25)' } },
+        backgroundColor: 'rgba(22,22,22,0.95)',
+        borderColor: 'rgba(255,255,255,0.12)',
+        textStyle: { color: '#cfcfcf', fontSize: 11 },
+        formatter: function (ps) {
+          if (!ps || !ps.length) return '';
+          var i = ps[0].dataIndex;
+          var r = rows[i];
+          var lines = ['<div style="font-size:11px;color:#9c9c9c;margin-bottom:4px">' + esc(r.date) + '</div>'];
+          lines.push('开 ' + price(r.open) + '　收 ' + price(r.close));
+          lines.push('高 ' + price(r.high) + '　低 ' + price(r.low));
+          lines.push('涨跌 <span style="color:' + (Number(r.percent) >= 0 ? '#e24b3b' : '#2db572') + '">' + pct(r.percent) + '</span>');
+          return lines.join('<br/>');
+        }
+      },
+      axisPointer: { link: [{ xAxisIndex: 'all' }] },
+      xAxis: [
+        { type: 'category', data: dates, gridIndex: 0, boundaryGap: true, axisLine: { lineStyle: { color: 'rgba(255,255,255,0.12)' } }, axisTick: { show: false }, axisLabel: { color: '#6f6f6f', fontSize: 10 }, splitLine: { show: false } },
+        { type: 'category', data: dates, gridIndex: 1, boundaryGap: true, axisLine: { lineStyle: { color: 'rgba(255,255,255,0.12)' } }, axisTick: { show: false }, axisLabel: { show: false }, splitLine: { show: false } }
+      ],
+      yAxis: [
+        { scale: true, gridIndex: 0, position: 'right', axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: '#6f6f6f', fontSize: 10 }, splitLine: { lineStyle: { color: 'rgba(255,255,255,0.05)' } } },
+        { scale: true, gridIndex: 1, position: 'right', axisLine: { show: false }, axisTick: { show: false }, axisLabel: { show: false }, splitLine: { show: false } }
+      ],
+      series: [
+        {
+          name: 'K', type: 'candlestick', data: ohlc,
+          itemStyle: { color: 'rgba(226,75,59,0.9)', color0: 'rgba(45,181,114,0.9)', borderColor: '#e24b3b', borderColor0: '#2db572' }
+        },
+        { name: 'MA5', type: 'line', data: ma5, symbol: 'none', smooth: true, lineStyle: { width: 1, color: '#e0b64a' }, z: 3 },
+        { name: 'MA20', type: 'line', data: ma20, symbol: 'none', smooth: true, lineStyle: { width: 1, color: '#5b9cf8' }, z: 3 },
+        {
+          name: '成交量', type: 'bar', xAxisIndex: 1, yAxisIndex: 1, data: vols,
+          itemStyle: {
+            color: function (p) {
+              var r = rows[p.dataIndex] || {};
+              return Number(r.close) >= Number(r.open) ? 'rgba(226,75,59,0.55)' : 'rgba(45,181,114,0.55)';
+            }
+          }
+        }
+      ]
+    }, true);
+    chart.resize();
+  }
+
+  function paint() {
+    var ctx = state.ctx;
+    var env = ctx && ctx.data && ctx.data.bars;
+    var err = ctx && ctx.meta && ctx.meta.portErrors && ctx.meta.portErrors.bars;
+    var bound = ctx && ctx.meta && ctx.meta.boundPorts && ctx.meta.boundPorts.indexOf('bars') >= 0;
+    if (err) { showError(err); return; }
+    if (!env) {
+      if (bound || (ctx && ctx.meta && ctx.meta.isFetching)) showLoading();
+      else showUnbound();
+      return;
+    }
+    var rows = env.rows || [];
+    if (!rows.length) { showEmpty(); return; }
+    if (chartEl.querySelector('.st-wrap')) { chartEl.innerHTML = ''; chart = null; }
+    renderStats(rows);
+    renderChart(rows);
+  }
+
+  function onData(ctx) {
+    state.ctx = ctx;
+    state.params = (ctx && ctx.params) || {};
+    if (state.params.title) titleEl.textContent = String(state.params.title);
+    buildChips();
+    paint();
+    if (chart) chart.resize();
+  }
+  if (W) W.onData(onData); else onData(null);
+})();
+</script>
+</body>
+</html>
