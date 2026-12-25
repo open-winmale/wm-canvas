@@ -41,6 +41,7 @@
 - `WmWidget.onResize(cb)`（可选）：仅在卡片尺寸变化时回调 `cb(size, ctx)`，数据更新不触发。ECharts 原生实例的 `resize()` 与缩放停止后的 `onData` 尾随刷新已由 Bridge 自动处理，不要在 resize 回调里重建整表 DOM 或重新 `echarts.init`。
 - `WmWidget.emit(event, payload)`：向宿主发送自定义事件（一般无需用）。
 - 卡片内按钮等可交互元素建议加上 `data-no-drag` 属性，避免触发画布拖拽。
+- JS 时间类型严格一致：`Date.now()` 返回数字毫秒时间戳，`new Date()` 才是 `Date` 实例。`Intl.DateTimeFormat.formatToParts` 两者都能接收，但 `.getTime()` 只能用于 `Date` 实例。时钟/时区工具函数入口必须统一类型（或函数内先归一化 `const ms = v instanceof Date ? v.getTime() : Number(v)`，后续 `partsIn` 与取整计算都基于 `ms`），严禁一半函数按 number 传、另一半调 `.getTime()`，否则运行时会抛 `date.getTime is not a function`。
 
 ### Manifest 内嵌格式与参数引用语法
 

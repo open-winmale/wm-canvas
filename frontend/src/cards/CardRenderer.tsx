@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Loader2, RotateCw, X } from 'lucide-react';
+import { AlertTriangle, Loader2, RotateCw, Sparkles, X } from 'lucide-react';
 import { apiPost } from '../api/client';
 import { isTargetCardRefresh, resolveQueryForPlacement, resolveRpcStaleMs, stripQueryControlFields } from '../lib/bindings';
 import { hashString, makeChannelId, stableStringify } from '../lib/hash';
@@ -309,6 +309,22 @@ export const CardRenderer = React.memo(function CardRenderer({
     setIframeEpoch((n) => n + 1);
   }, []);
 
+  const askAiFix = useCallback(() => {
+    if (!runtimeError) return;
+    const stack = (runtimeError.stack || '').trim().slice(0, 2000);
+    const prompt = [
+      '请帮我修复当前看板上一张运行报错的卡片，原地修改这张卡（不要新建卡片，不要改动它的位置尺寸，也不要改动其他卡片）。',
+      `卡片名称：${card.name}`,
+      `cardId：${card.id}`,
+      `placementId：${placement.id}`,
+      `所属页面 pageId：${placement.pageId}`,
+      `错误信息：${runtimeError.message}`,
+      stack ? `错误堆栈：\n${stack}` : '',
+      '请先调用 get_card_source 读取这张卡当前的完整 HTML（传上面的 cardId），对照报错堆栈定位根因后，再用 update_card 更新它的 sourceHtml 进行原地修复。保留原有功能与数据绑定，只修复导致报错的问题。修复完成后简要说明根因和改动。',
+    ].filter(Boolean).join('\n');
+    window.dispatchEvent(new CustomEvent('wm:agent-auto-prompt', { detail: { text: prompt } }));
+  }, [runtimeError, card.name, card.id, placement.id, placement.pageId]);
+
   const iframeSrc = `${SANDBOX_ORIGIN}/runner.html?channelId=${encodeURIComponent(channelId)}&parentOrigin=${encodeURIComponent(window.location.origin)}`;
 
   return (
@@ -343,15 +359,23 @@ export const CardRenderer = React.memo(function CardRenderer({
       )}
 
       {runtimeError && runtimeError.early && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center p-5 bg-[#171313]/95 text-center text-red-200">
+        <div data-no-drag className="absolute inset-0 z-20 flex flex-col items-center justify-center p-5 bg-[#171313]/95 text-center text-red-200" data-testid="card-early-error">
           <AlertTriangle size={24} className="text-red-400 mb-2" />
           <div className="text-sm font-medium mb-1">卡片脚本运行异常</div>
           <div className="text-xs text-red-300/80 max-w-full break-words line-clamp-3">{runtimeError.message}</div>
           <div className="flex items-center gap-2 mt-4">
+            <button
+              type="button"
+              onClick={askAiFix}
+              data-testid="card-ai-fix-btn"
+              title="把报错信息交给 AI 智能体自动修复这张卡"
+              className="px-3 py-1.5 rounded-lg bg-[#e5484d] text-white text-xs font-medium hover:bg-[#ef4438] cursor-pointer flex items-center gap-1.5"
+            >
+              <Sparkles size={12} /> 让 AI 修复
+            </button>
             <button type="button" onClick={retryCard} className="px-3 py-1.5 rounded-lg bg-white text-neutral-900 text-xs font-medium hover:bg-neutral-200 cursor-pointer flex items-center gap-1.5">
               <RotateCw size={12} /> 重试
             </button>
-
           </div>
         </div>
       )}
@@ -362,6 +386,15 @@ export const CardRenderer = React.memo(function CardRenderer({
             <AlertTriangle size={12} className="text-red-400 shrink-0" />
             <button type="button" className="truncate hover:underline text-left cursor-pointer" onClick={() => setShowErrorDetail((v) => !v)} title={runtimeError.message}>
               运行提示：{runtimeError.message}
+            </button>
+            <button
+              type="button"
+              onClick={askAiFix}
+              data-testid="card-ai-fix-btn"
+              title="交给 AI 智能体修复这张卡片"
+              className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-500/25 hover:bg-red-500/45 text-red-100 text-[10px] font-medium cursor-pointer border border-red-400/30"
+            >
+              <Sparkles size={10} /> AI 修复
             </button>
             <button type="button" onClick={retryCard} className="text-white/80 hover:text-white shrink-0 cursor-pointer" title="重载组件">
               <RotateCw size={11} />

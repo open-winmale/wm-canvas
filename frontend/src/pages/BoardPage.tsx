@@ -48,6 +48,17 @@ export function BoardPage() {
   const [agentOpen, setAgentOpen] = useState(false);
   const [aiPromptRequest, setAiPromptRequest] = useState<{ text: string; nonce: number } | null>(null);
 
+  useEffect(() => {
+    const onAutoPrompt = (ev: Event) => {
+      const text = (ev as CustomEvent<{ text?: string }>).detail?.text?.trim();
+      if (!text) return;
+      setAgentOpen(true);
+      setAiPromptRequest({ text, nonce: Date.now() });
+    };
+    window.addEventListener('wm:agent-auto-prompt', onAutoPrompt);
+    return () => window.removeEventListener('wm:agent-auto-prompt', onAutoPrompt);
+  }, []);
+
   const [pageContext, setPageContext] = useState<Record<string, any>>({});
   const contextSig = useMemo(() => stableStringify(page?.context || {}), [page?.context]);
   useEffect(() => {
