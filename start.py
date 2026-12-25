@@ -40,7 +40,8 @@ BACKEND_PORT = 8000
 FRONTEND_PORT = 5188
 IS_WINDOWS = os.name == "nt"
 
-WMSHARE_GIT_URL = "git+https://github.com/open-winmale/wmshare.git"
+# wmshare Python SDK 默认安装源固定到 v4.52.0 的 commit（与 backend/requirements.txt 锁文件保持一致）
+WMSHARE_GIT_URL = "git+https://github.com/open-winmale/wmshare.git@71f46a834b3b4fb3fd5b9f0833a208305ff9a3e9"
 MIN_NODE_VERSION = (22, 19, 0)
 MIN_PYTHON_VERSION = (3, 11)
 

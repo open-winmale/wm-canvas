@@ -1,0 +1,23 @@
+# 人工维护的直接依赖声明（范围约束 + wmshare 固定版本）。
+# 修改依赖后请重新生成通用锁文件 backend/requirements.txt（Windows/macOS/Linux 通用）：
+#   uv pip compile --universal backend/requirements.in -o backend/requirements.txt
+
+# wmshare Python SDK 锁定在 v4.52.0 对应的不可变 commit（不要随意改成浮动分支）
+wmshare @ git+https://github.com/open-winmale/wmshare.git@71f46a834b3b4fb3fd5b9f0833a208305ff9a3e9
+
+fastapi>=0.115
+uvicorn[standard]>=0.34
+pydantic>=2.10
+pydantic-settings>=2.7
+sqlalchemy>=2.0
+python-dotenv>=1.0
+cryptography>=44.0
+httpx>=0.28
+pandas>=2.2
+python-multipart>=0.0.9
+pypdf>=5.0
+openpyxl>=3.1
+
+# 测试依赖
+pytest>=8.3
+pytest-asyncio>=0.25

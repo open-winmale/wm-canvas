@@ -14,6 +14,7 @@
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688)
 ![Data](https://img.shields.io/badge/Data-wmshare_SDK-ef4438)
 ![License](https://img.shields.io/badge/License-MIT-yellow.svg)
+[![CI](https://github.com/open-winmale/wm-canvas/actions/workflows/ci.yml/badge.svg)](https://github.com/open-winmale/wm-canvas/actions/workflows/ci.yml)
 
 </div>
 
@@ -135,13 +136,10 @@ source .venv/Scripts/activate
 # macOS / Linux：
 # source .venv/bin/activate
 
-# 安装 wmshare Python SDK（二选一）
-pip install git+https://github.com/open-winmale/wmshare.git
-# 如果你在本地同时维护了 wmshare 源码仓库（位于 ../wmshare），可改用 editable 安装：
-# pip install -e ../wmshare
-
-# 安装后端依赖
+# 安装后端依赖（已按通用锁文件精确锁定全部 Python 依赖，并包含锁定 commit 的 wmshare SDK）
 pip install -r backend/requirements.txt
+# 如果你需要本地开发 ../wmshare 源码仓库（同级目录已有 wmshare），可在上述安装后覆盖为本地开发版：
+# pip install -e ../wmshare
 
 # 安装前端依赖并同步沙箱本地 ECharts 静态资源
 pnpm --dir frontend install
@@ -404,6 +402,15 @@ python backend/scripts/smoke_wmshare.py                 # 使用真实凭证做�
 ```
 
 AI 会话管理器的单元测试使用 `backend/tests/fixtures/fake_pi.mjs` 作为模拟 RPC 子进程，不消耗真实模型 token。
+
+### 依赖锁定、CI 与数据库迁移约定
+
+- **Python 依赖锁定**：人工维护 `backend/requirements.in` 中的直接依赖版本范围与 `wmshare` 锁定 commit；修改后用 `uv` 重新生成全平台通用锁文件并提交（Windows/macOS/Linux 通用，自动处理平台标记）：
+  `uv pip compile --universal backend/requirements.in -o backend/requirements.txt`
+- **GitHub Actions CI**：`.github/workflows/ci.yml` 在 push 到 `main` 和所有 PR 上自动在 `ubuntu-latest` 与 `windows-latest` 双系统运行 `pytest`、Vitest 与 `pnpm build`（含 `tsc` 类型检查）。
+- **数据库 Schema 迁移与备份**：后端启动 `init_db()` 会执行 `backend/app/db/migrations.py` 中的版本化迁移（基于 SQLite `PRAGMA user_version`）。
+  - 补新表、补可空列等基线对齐由迁移器自动处理；改列、删列或数据清洗等复杂变更，在 `MIGRATIONS` 列表末尾追加一项 `(版本号, "说明", 迁移函数)`，函数内写显式 SQL。
+  - 老库迁移前会自动通过 SQLite 在线备份 API 备份到 `data/backups/`（含 WAL 未合并数据，自动 `quick_check` 校验完整性，保留最近 10 份）；每个版本迁移在显式事务 `BEGIN IMMEDIATE` 中执行，失败整体回滚。
 
 ## 数据安全与本地文件说明
 

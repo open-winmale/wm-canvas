@@ -36,8 +36,9 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False
 
 def init_db() -> None:
     from app.db import models  # noqa: F401
+    from app.db.migrations import run_migrations
 
-    Base.metadata.create_all(bind=engine)
+    run_migrations(engine)
 
 
 def get_db():
