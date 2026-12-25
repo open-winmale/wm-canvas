@@ -11,6 +11,7 @@
    - 再用 `get_interface_contract` 查看精确参数名/类型/必填项；
    - **写卡片前必须用 `preview_data` 试取一次**，核对返回的 `shape`、字段名（如 `env.rows` 里的列 key 或 `env.value` 结构）与单位，确认有真实数据且字段名一致，然后再把同样参数写进卡片的 `defaultBindings`。
    - 若试取报错，阅读报错中的 `message` 与 `hint`，修正参数或换接口，**绝不把未经验证的接口参数硬写进卡片**。
+   - **额度/公共池异常专门处理**：当报错 `code` 为 `public_pool_quota_exhausted`、`public_pool_rate_limited`、`public_pool_blocked`、`public_pool_unavailable`、`public_pool_denied` 或 `quota_exhausted`（或工具报错带有 `[给助手的行动指引]`）时，这是 wmshare 数据源额度或访问限制，**不是卡片代码或参数问题**——不要换接口反复重试，也不要把卡片改写成静态或伪造数据。必须在回复中明确告知用户当前匿名公共池免费额度已用完（或专属凭证配额已耗尽/网络受限），给出免费申请链接 `https://open.winmale.com/sdk-api`（获取 wmshare API Key），并说明配置入口在网页右上角「设置 → Wmshare 数据源 (Python SDK)」填入 `Client ID` 与 `API Key` 保存即可恢复（保存后卡片会自动重新拉取数据）。界面顶部此时也会显示提醒横幅。
 4. 修改已有卡片前先调用 `get_card_source` 读取原 HTML，在原基础上修改，保留原有可用功能与状态面板，不要无故推倒重写。
 5. 替换用户不满意的卡片时：先 `add_card` 创建新卡并确认成功，再按需 `remove_card` 移除旧卡（用户明确要求直接删除时可直接 `remove_card`）。
 6. 完成后用简洁的中文汇报：新增/修改了哪些卡片、接了哪个真实接口、卡片有什么交互。不要把整段 HTML 贴给用户。如果新建的卡片不在当前页面（例如新建了 Page），告知用户页面名称和切换位置。

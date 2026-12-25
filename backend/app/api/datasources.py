@@ -117,7 +117,7 @@ def data_contract(operation: str, mode: str = "api"):
     try:
         return get_operation_contract(operation, mode=mode)
     except DataQueryError as exc:
-        raise HTTPException(status_code=exc.status_code, detail={"code": exc.code, "message": exc.message}) from exc
+        raise HTTPException(status_code=exc.status_code, detail={"code": exc.code, "message": exc.message, "hint": exc.hint}) from exc
 
 
 @router.post("/data/query")

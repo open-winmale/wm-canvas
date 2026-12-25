@@ -131,15 +131,22 @@ export function SettingsModal() {
             <div className="text-xs text-neutral-500 py-8 text-center">加载配置中…</div>
           ) : (
             <>
-              <div className={`rounded-xl p-3.5 flex items-center justify-between text-xs border ${data.authMode === 'credentials' ? 'bg-emerald-50/70 border-emerald-200 text-emerald-800' : 'bg-amber-50/70 border-amber-200 text-amber-800'}`}>
-                <div className="flex items-center gap-2">
-                  {data.authMode === 'credentials' ? <CheckCircle2 size={15} /> : <PlugZap size={15} />}
-                  <span>
-                    {data.authMode === 'credentials' ? '已配置应用凭证（专属额度）' : data.authMode === 'partial' ? '凭证未完整（需成对填写）' : '未配置凭证（匿名公共池）'}
-                    {' · '}SDK v{data.sdkVersion}
-                  </span>
+              <div className={`rounded-xl p-3.5 text-xs border space-y-1.5 ${data.authMode === 'credentials' ? 'bg-emerald-50/70 border-emerald-200 text-emerald-800' : 'bg-amber-50/70 border-amber-200 text-amber-800'}`}>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    {data.authMode === 'credentials' ? <CheckCircle2 size={15} /> : <PlugZap size={15} />}
+                    <span>
+                      {data.authMode === 'credentials' ? '已配置应用凭证（专属额度）' : data.authMode === 'partial' ? '凭证未完整（需成对填写）' : '未配置凭证（匿名公共池）'}
+                      {' · '}SDK v{data.sdkVersion}
+                    </span>
+                  </div>
+                  <span className="font-mono text-[11px] opacity-80">存储：项目 .env</span>
                 </div>
-                <span className="font-mono text-[11px] opacity-80">存储：项目 .env</span>
+                {data.authMode !== 'credentials' && (
+                  <p className="text-[11px] text-amber-800/90 leading-relaxed">
+                    匿名公共池免费额度由全体用户共享，用完后数据卡片会报错且重试无效；建议提前点击下方「获取 wmshare API KEY」免费申请专属凭证并填入保存。
+                  </p>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-4">
@@ -217,6 +224,19 @@ export function SettingsModal() {
                     </div>
                   )}
                   {testResult.hint && <div className="text-[11px] opacity-90">建议：{testResult.hint}</div>}
+                  {!testResult.ok && (
+                    <div className="pt-1.5">
+                      <a
+                        href="https://open.winmale.com/sdk-api"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        data-testid="wmshare-test-apply-link"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-white text-neutral-800 border border-red-200 hover:bg-red-50 transition-colors"
+                      >
+                        <KeyRound size={11} /> 前往申请 wmshare API KEY <ExternalLink size={10} />
+                      </a>
+                    </div>
+                  )}
                 </div>
               )}
 

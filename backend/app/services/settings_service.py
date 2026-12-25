@@ -42,7 +42,12 @@ async def save_wmshare_settings(payload) -> dict:
     if bool(new_cid) != bool(new_key):
         from app.services.datasources.base import DataQueryError
 
-        raise DataQueryError("Client ID 与 API Key 需要同时填写（或同时留空使用匿名公共池）", status_code=400, code="credential_pair_required")
+        raise DataQueryError(
+            "Client ID 与 API Key 需要同时填写（或同时留空使用匿名公共池）",
+            status_code=400,
+            code="credential_pair_required",
+            hint="可在 https://open.winmale.com/sdk-api 免费申请 Client ID 与 API Key，两个值需一起填入；若暂无凭证请留空使用匿名公共池。",
+        )
 
     update_env_file({
         "WMSHARE_BASE_URL": new_base,

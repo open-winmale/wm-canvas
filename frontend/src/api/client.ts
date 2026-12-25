@@ -2,6 +2,7 @@ export class ApiError extends Error {
   status: number;
   code?: string;
   hint?: string;
+  retryable?: boolean;
   detail?: any;
 
   constructor(message: string, status: number, detail?: any) {
@@ -11,6 +12,7 @@ export class ApiError extends Error {
     this.detail = detail;
     this.code = detail?.code;
     this.hint = detail?.hint;
+    this.retryable = typeof detail?.retryable === 'boolean' ? detail.retryable : undefined;
   }
 }
 

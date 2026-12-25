@@ -64,7 +64,7 @@ export function usePortData(
         staleTime: t.staleMs ?? Infinity,
         refetchInterval: interval,
         refetchIntervalInBackground: false,
-        retry: 1,
+        retry: (failureCount: number, error: unknown) => (error as any)?.retryable !== false && failureCount < 1,
         retryDelay: 1500,
       };
     }),
@@ -72,7 +72,7 @@ export function usePortData(
 
   // useQueries 每次渲染返回新数组，这里按内部引用做浅比较以保持 data/errors 对象引用稳定
   const nextData: Record<string, DataEnvelope | undefined> = {};
-  const nextErrors: Record<string, { message: string; hint?: string; retryable?: boolean }> = {};
+  const nextErrors: Record<string, { message: string; code?: string; hint?: string; retryable?: boolean }> = {};
   let qi = 0;
   for (const t of tasks) {
     if (t.kind !== 'query') {
@@ -83,7 +83,12 @@ export function usePortData(
     if (qr?.data) nextData[t.port] = normalizeEnvelopeRefs(qr.data);
     if (qr?.error) {
       const err: any = qr.error;
-      nextErrors[t.port] = { message: err.message || '请求失败', hint: err.hint, retryable: true };
+      nextErrors[t.port] = {
+        message: err.message || '请求失败',
+        code: err.code,
+        hint: err.hint,
+        retryable: err.retryable !== false,
+      };
     }
   }
   const dataRef = useRef(nextData);

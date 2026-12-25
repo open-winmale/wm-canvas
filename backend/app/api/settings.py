@@ -19,7 +19,7 @@ async def put_wmshare(payload: WmSettingsUpdate):
     try:
         return await save_wmshare_settings(payload)
     except DataQueryError as exc:
-        raise HTTPException(status_code=exc.status_code, detail={"code": exc.code, "message": exc.message}) from exc
+        raise HTTPException(status_code=exc.status_code, detail={"code": exc.code, "message": exc.message, "hint": exc.hint}) from exc
 
 
 @router.post("/wmshare/test")

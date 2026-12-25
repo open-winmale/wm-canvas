@@ -478,17 +478,118 @@ def _execute_internal(
     return value, extra_meta
 
 
-def _map_error(exc: Exception) -> DataQueryError:
+APPLY_KEY_URL = "https://open.winmale.com/sdk-api"
+
+QUOTA_CODES = frozenset({
+    "EC_BALANCE_EXHAUSTED",
+    "DAILY_EC_CAP_EXCEEDED",
+    "INSIGHT_CREDIT_EXHAUSTED",
+    "DAILY_INSIGHT_CREDIT_CAP_EXCEEDED",
+})
+
+
+def _is_public_pool_mode() -> bool:
+    try:
+        snap = get_settings_snapshot()
+        return not (snap.get("client_id") and snap.get("client_secret"))
+    except Exception:
+        return True
+
+
+def _map_error(exc: Exception, *, public_pool: bool | None = None) -> DataQueryError:
+    if public_pool is None:
+        public_pool = _is_public_pool_mode()
     msg = str(exc) or type(exc).__name__
     code = getattr(exc, "code", None)
     code_s = str(code or "")
     low = msg.lower()
+    cls_name = type(exc).__name__
+    status_attr = getattr(exc, "status", None)
+    http_status = status_attr if isinstance(status_attr, int) else None
+
     if _is_magnitude_guard_error(exc):
         return DataQueryError(msg, status_code=400, code="magnitude_guard", hint="字段数值超出目录声明范围。", retryable=False)
-    if "401" in msg or "403" in msg or "credential" in low or "unauthorized" in low or "forbidden" in low:
-        return DataQueryError(msg, status_code=401, code="credential_error", hint="请检查设置里的 Client ID / API Key 是否正确且未过期，或尝试匿名公共池。", retryable=False)
-    if "429" in msg or "limit" in code_s.lower() or "quota" in low:
-        return DataQueryError(msg, status_code=429, code="rate_or_quota_limited", hint="触发限流或额度保护；请降低刷新频率、使用批量查询或稍后重试。", retryable=True)
+
+    is_quota_terminal = (
+        code_s in QUOTA_CODES
+        or cls_name == "QuotaError"
+        or "免注册试用额度已用完" in msg
+        or "配额耗尽" in msg
+        or ("exhausted" in low and (http_status == 429 or "quota" in low))
+    )
+    if is_quota_terminal:
+        if public_pool:
+            return DataQueryError(
+                msg,
+                status_code=429,
+                code="public_pool_quota_exhausted",
+                hint=f"匿名公共池免费试用额度已用完（全体用户共享），重试无法恢复。请到 {APPLY_KEY_URL} 免费申请专属 API Key，并在「设置 → Wmshare 数据源」填入 Client ID 与 API Key。",
+                retryable=False,
+            )
+        return DataQueryError(
+            msg,
+            status_code=429,
+            code="quota_exhausted",
+            hint=f"当前专属凭证配额已耗尽（如周额度或当日上限），可更换默认应用凭证或前往 {APPLY_KEY_URL} 升级/充值额度。",
+            retryable=False,
+        )
+
+    if code_s == "ip_banned" or code_s == "IP_BANNED" or "已被禁止免注册访问" in msg:
+        return DataQueryError(
+            msg,
+            status_code=403,
+            code="public_pool_blocked",
+            hint=f"当前网络已被禁止访问匿名公共池，配置专属 Client ID / API Key 后不受此限制。请到 {APPLY_KEY_URL} 申请并填入「设置 → Wmshare 数据源」。",
+            retryable=False,
+        )
+    if code_s == "ip_rate_limited" or "免注册请求次数已达上限" in msg:
+        return DataQueryError(
+            msg,
+            status_code=429,
+            code="public_pool_rate_limited",
+            hint=f"本网络的匿名公共池请求频次已达上限，可稍后重试或降低刷新频率；申请专属 API Key 可获得独立额度：{APPLY_KEY_URL}",
+            retryable=True,
+        )
+    if code_s == "pool_unavailable" or code_s == "APP_SUSPENDED" or "免注册访问暂不可用" in msg:
+        return DataQueryError(
+            msg,
+            status_code=429,
+            code="public_pool_unavailable",
+            hint=f"匿名公共池暂时暂停服务，可稍后重试；配置专属凭证可立即避开公共池限制：{APPLY_KEY_URL}",
+            retryable=True,
+        )
+
+    is_auth_err = (
+        code_s in ("oauth_denied", "credential_error")
+        or cls_name == "AuthError"
+        or http_status in (401, 403)
+        or "401" in msg or "403" in msg or "credential" in low or "unauthorized" in low or "forbidden" in low
+    )
+    if is_auth_err:
+        if public_pool:
+            return DataQueryError(
+                msg,
+                status_code=http_status or 403,
+                code="public_pool_denied",
+                hint=f"匿名公共池访问被拒绝，重试通常无效。建议到 {APPLY_KEY_URL} 免费申请专属 API Key，并填入「设置 → Wmshare 数据源」。",
+                retryable=False,
+            )
+        return DataQueryError(
+            msg,
+            status_code=http_status or 401,
+            code="credential_error",
+            hint=f"请检查设置里的 Client ID / API Key 是否正确且未过期；如需申请新凭证可访问 {APPLY_KEY_URL}，或全部留空切回匿名公共池。",
+            retryable=False,
+        )
+
+    if http_status == 429 or code_s.lower() in ("rate_limited", "limit") or "429" in msg or "limit" in code_s.lower() or "限流" in msg:
+        hint = (
+            f"触发请求频次限流，建议降低刷新频率、使用批量查询或稍后重试；经常遇到可前往 {APPLY_KEY_URL} 申请专属 API Key 提升额度。"
+            if public_pool
+            else "触发请求频次限流；请降低刷新频率、使用批量查询或稍后重试。"
+        )
+        return DataQueryError(msg, status_code=429, code="rate_limited", hint=hint, retryable=True)
+
     if "timeout" in low or "timed out" in low or isinstance(exc, TimeoutError):
         return DataQueryError(f"接口请求超时: {msg}", status_code=504, code="timeout", hint="网络请求超时，可稍后重试。", retryable=True)
     if "catalog" in code_s.lower() or "unknown" in low or "未知函数" in msg or "参数" in msg or "UsageError" in type(exc).__name__:
@@ -556,7 +657,9 @@ def test_connection(overrides: dict[str, Any] | None = None) -> dict[str, Any]:
             "hint": None,
         }
     except Exception as exc:
-        err = _map_error(exc)
+        snap_for_auth = get_settings_snapshot(overrides)
+        is_public = not (snap_for_auth.get("client_id") and snap_for_auth.get("client_secret"))
+        err = _map_error(exc, public_pool=is_public)
         return {
             "ok": False,
             "authMode": None,
