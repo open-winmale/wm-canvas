@@ -54,6 +54,10 @@ jobs:
       - name: Install frontend dependencies
         run: pnpm --dir frontend install --frozen-lockfile
 
+      - name: Install bundled Pi agent runtime
+        working-directory: agent-runtime
+        run: npm ci --ignore-scripts
+
       - name: Sync sandbox ECharts vendor
         run: node scripts/sync-vendor.mjs
 
