@@ -14,7 +14,7 @@ if (!fs.existsSync(pyBin)) {
 
 const children = [];
 function run(name, cmd, args, cwd) {
-  const p = spawn(cmd, args, { cwd, stdio: 'inherit', shell: isWin });
+  const p = spawn(cmd, args, { cwd, stdio: 'inherit', shell: isWin, detached: !isWin });
   children.push(p);
   p.on('exit', (code) => {
     if (code && !shuttingDown) shutdown(code);
@@ -22,29 +22,47 @@ function run(name, cmd, args, cwd) {
 }
 
 let shuttingDown = false;
+function signalPosixGroups(sig) {
+  for (const p of children) {
+    if (!p.pid || p.exitCode !== null) continue;
+    try {
+      process.kill(-p.pid, sig);
+    } catch {
+      try { p.kill(sig); } catch {}
+    }
+  }
+}
+
 function killTrees() {
   for (const p of children) {
     if (!p.pid) continue;
     try {
       if (isWin) {
         spawnSync('taskkill', ['/pid', String(p.pid), '/T', '/F'], { stdio: 'ignore' });
-      } else {
-        p.kill('SIGTERM');
       }
     } catch {}
   }
+  if (!isWin) signalPosixGroups('SIGTERM');
 }
 
 function shutdown(code = 0) {
   if (shuttingDown) return;
   shuttingDown = true;
   killTrees();
-  process.exit(code);
+  if (!isWin) {
+    setTimeout(() => {
+      signalPosixGroups('SIGKILL');
+      process.exit(code);
+    }, 2500).unref();
+  } else {
+    process.exit(code);
+  }
 }
 
 process.on('exit', killTrees);
 process.on('SIGINT', () => shutdown(0));
 process.on('SIGTERM', () => shutdown(0));
+if (!isWin) process.on('SIGHUP', () => shutdown(0));
 
 const syncScript = path.join(root, 'scripts', 'sync-vendor.mjs');
 spawnSync(process.execPath, [syncScript], { cwd: root, stdio: 'inherit' });

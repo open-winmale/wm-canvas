@@ -87,6 +87,42 @@ WmCanvas 是一个轻量的金融看板产品。每张卡片都是一份单文�
 
 ### 2. 安装依赖
 
+#### 方式一：一键 Python 脚本（推荐，支持 Windows / macOS / Linux）
+
+根目录的 `start.py` 仅依赖 Python 标准库，会自动完成：系统版本检查、创建 `.venv`、安装后端依赖与 `wmshare` SDK（优先使用同级目录 `../wmshare` 本地 editable，不存在则从 GitHub 拉取）、按需 `pnpm install`、同步沙箱 `echarts.min.js`、`agent-runtime` 执行 `npm ci --ignore-scripts`、按 `.env.example` 生成 `.env`，随后拉起后端（8000，内嵌沙箱 8010）与前端 Vite（5188）并等待健康检查通过。
+
+```bash
+# Windows（PowerShell / CMD / Git Bash）
+python start.py
+
+# macOS / Linux
+python3 start.py
+```
+
+常用参数：
+
+| 参数 | 说明 |
+| --- | --- |
+| `--setup-only` | 只配置环境，不启动服务 |
+| `--force-setup` | 忽略安装哈希缓存，强制重装全部依赖 |
+| `--no-setup` | 跳过依赖检查与安装直接启动（日常秒启） |
+| `--local-wmshare` | 强制使用同级目录 `../wmshare` 的本地 SDK |
+| `--stop` | 停止并释放 8000 / 8010 / 5188 端口（清理残留进程） |
+| `--check` | 仅检查 Python / Node / pnpm 版本是否满足要求 |
+| `--open` | 启动完成后自动打开浏览器 |
+
+退出与端口清理：
+
+- 在终端按 `Ctrl+C`、收到 `SIGTERM`，或在 macOS 关闭终端窗口（`SIGHUP`）时，脚本会自动终止整棵进程树（Windows 用 `taskkill /T /F`，macOS/Linux 用独立进程组 `os.killpg` 先 `SIGTERM` 后 `SIGKILL` 兜底），并确认 8000 / 8010 / 5188 端口全部释放。
+- 脚本启动前也会自动清理这三个项目端口上的历史残留监听进程；也可随时单独执行 `python3 start.py --stop` 清理。
+
+macOS 适配说明：
+
+- 若系统自带 `python3` 低于 3.11，脚本会自动在 PATH 及 `/opt/homebrew/bin`、`/usr/local/bin` 中查找 `python3.12` / `python3.11` 并重新执行自身；也可显式运行 `python3.12 start.py`。PATH 也会自动补充 Homebrew（Apple Silicon `/opt/homebrew/bin`）与常见 pnpm 目录，兼容终端直接运行或 Finder 双击入口。
+- 前置系统工具（脚本会检测并给出明确安装提示）：Python >= 3.11（`brew install python@3.12`）、Node.js >= 22.19（`brew install node`，需满足 Pi 运行时要求）、Git（首次执行 `xcode-select --install` 即可）。`pnpm` 若未安装或低于 9，脚本会依次尝试 `corepack enable` 与 `npm install -g pnpm@latest` 自动补齐。
+
+#### 方式二：手动分步安装
+
 克隆仓库后，在项目根目录执行：
 
 ```bash
@@ -128,7 +164,14 @@ cp .env.example .env
 
 ### 4. 启动项目
 
-开发模式（同时拉起后端与前端热更新服务，退出时自动清理整棵进程树）：
+使用一键脚本（自动配置依赖并管理退出清理，见上文 `start.py` 参数表）：
+
+```bash
+python start.py          # Windows
+python3 start.py         # macOS / Linux
+```
+
+开发模式（仅启动服务、不做环境安装；同时拉起后端与前端热更新服务，退出时自动清理整棵进程树）：
 
 ```bash
 pnpm dev
