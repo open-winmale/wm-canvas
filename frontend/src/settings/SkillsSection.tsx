@@ -4,6 +4,7 @@ import { BookOpen, ChevronDown, ChevronUp, Eye, FileArchive, Loader2, Plus, Spar
 import { apiDelete, apiGet, apiPatch, apiPost } from '../api/client';
 import { ConfirmDialog, Modal } from '../components/Modal';
 import { useToast } from '../components/Toast';
+import { AiConfigFromTextButton } from './AiConfigFromTextButton';
 
 interface SkillItem {
   id: string;
@@ -169,6 +170,11 @@ export function SkillsSection({ active }: { active: boolean }) {
         </label>
         <div className="flex items-center gap-2">
           <input ref={fileInputRef} type="file" accept=".zip,application/zip" className="hidden" onChange={handleImportFile} data-testid="skill-zip-input" />
+          <AiConfigFromTextButton
+            mode="skill"
+            buttonText="让 AI 帮我导入"
+            className="px-3 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50/70 text-indigo-800 hover:bg-indigo-100 text-xs font-medium cursor-pointer flex items-center gap-1.5"
+          />
           <button
             type="button"
             disabled={importing}

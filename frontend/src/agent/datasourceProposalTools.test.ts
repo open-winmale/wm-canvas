@@ -16,7 +16,7 @@ function makeMockPi() {
 }
 
 describe('datasource-proposal-tools extension', () => {
-  it('注册 5 个提案与网页抓取工具并调用后端对应接口（携带会话ID请求头）', async () => {
+  it('注册 7 个提案与网页抓取工具并调用后端对应接口（携带会话ID请求头）', async () => {
     process.env.WMCANVAS_SESSION_ID = 'sess-xyz-99';
     process.env.WMCANVAS_CURRENT_PAGE_ID = 'page-9';
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ proposalId: 'p1', status: 'pending' }), { status: 200 }));
@@ -31,6 +31,8 @@ describe('datasource-proposal-tools extension', () => {
       'list_data_sources',
       'probe_http_sample',
       'propose_datasource',
+      'propose_mcp_server',
+      'propose_skill',
       'supplement_datasource_proposal',
     ]);
 

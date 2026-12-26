@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import DataOperation, DataSource, DataSourceProposal, utc_now_iso
+from app.db.models import AgentSkill, DataOperation, DataSource, DataSourceProposal, utc_now_iso
 from app.services.datasources.base import DataQueryError
 from app.services.datasources.crypto import decrypt_secret_str, encrypt_secret_dict, merge_secret_encrypted
 from app.services.datasources.http_whitelist import apply_columns_spec, execute_http_whitelist
@@ -308,14 +308,49 @@ def supplement_proposal_sync(db: Session, proposal_id: str, payload: dict[str, A
             if k in merged_draft_input:
                 draft[k] = merged_draft_input[k]
         draft["endpoints"] = []
+        sec_enc, filled = merge_secret_encrypted(row.secret_encrypted or "", extra_secret, False)
+        test_report = run_proposal_test(row.target, draft, decrypt_secret_str(sec_enc))
+    elif row.target == "mcp_server":
+        merged_draft_input = {**draft}
+        for k in ("name", "transport", "command", "args", "cwd", "url", "env", "headers", "timeoutSec", "exposure", "allowInsecureHttp", "description", "requiredSecrets"):
+            if k in patch:
+                merged_draft_input[k] = patch[k]
+        prev_env, prev_hdr = _unpack_mcp_secrets(row.secret_encrypted or "")
+        se_in: dict[str, Any] = {**prev_env, **dict(payload.get("secretEnv") or {})}
+        sh_in: dict[str, Any] = {**prev_hdr, **dict(payload.get("secretHeaders") or {})}
+        for k, v in list(se_in.items()):
+            if v is None or str(v) == "":
+                prev_env.pop(k, None)
+                se_in.pop(k, None)
+        for k, v in list(sh_in.items()):
+            if v is None or str(v) == "":
+                prev_hdr.pop(k, None)
+                sh_in.pop(k, None)
+        draft, senv, shdr = _prepare_mcp_parts(merged_draft_input, se_in, sh_in, base_secret_env=prev_env, base_secret_hdr=prev_hdr)
+        sec_enc = _pack_mcp_secrets(senv, shdr)
+        filled = sorted(set(list(senv.keys()) + list(shdr.keys())))
+        test_report = run_mcp_proposal_test(draft, senv, shdr)
+    elif row.target == "skill_md":
+        raw_md = str(payload.get("skillMarkdown") or patch.get("rawMarkdown") or draft.get("rawMarkdown") or "").strip()
+        if "name" in patch or "description" in patch or "body" in patch:
+            from app.services.agent_skills_service import build_skill_md, parse_skill_md as _psm
+
+            prev_meta, prev_body = _psm(raw_md) if raw_md.startswith("---") else ({"name": "", "description": ""}, "")
+            nm = str(patch.get("name") or prev_meta.get("name") or draft.get("name") or "")
+            ds = str(patch.get("description") or prev_meta.get("description") or draft.get("description") or "")
+            bd = str(patch.get("body") or prev_body)
+            raw_md = build_skill_md(nm, ds, bd)
+        draft = _normalize_skill_draft(raw_md, db, bool(draft.get("overwrite")))
+        sec_enc = ""
+        filled = []
+        test_report = _skill_test_report(draft)
     else:
         norm_draft, _ = normalize_custom_draft({**merged_draft_input, "endpoints": merged_draft_input.get("endpoints") or []}, extra_secret)
         if "requiredSecrets" in patch and isinstance(patch["requiredSecrets"], list):
             norm_draft["requiredSecrets"] = [str(x) for x in patch["requiredSecrets"] if str(x).strip()]
         draft = norm_draft
-
-    sec_enc, filled = merge_secret_encrypted(row.secret_encrypted or "", extra_secret, False)
-    test_report = run_proposal_test(row.target, draft, decrypt_secret_str(sec_enc))
+        sec_enc, filled = merge_secret_encrypted(row.secret_encrypted or "", extra_secret, False)
+        test_report = run_proposal_test(row.target, draft, decrypt_secret_str(sec_enc))
 
     row.draft_json = draft
     row.secret_encrypted = sec_enc
@@ -422,7 +457,11 @@ def commit_custom_approval(db: Session, row: DataSourceProposal, draft: dict[str
 def build_proposal_card_snapshot(row: DataSourceProposal, status_override: str | None = None, missing_list: list[str] | None = None) -> dict[str, Any]:
     draft = dict(row.draft_json or {})
     secret = decrypt_secret_str(row.secret_encrypted)
-    missing = missing_list if missing_list is not None else missing_secrets_for(draft, secret)
+    if row.target == "mcp_server":
+        senv, shdr = _unpack_mcp_secrets(row.secret_encrypted or "")
+        missing = missing_list if missing_list is not None else _missing_mcp_secrets(draft, senv, shdr)
+    else:
+        missing = missing_list if missing_list is not None else missing_secrets_for(draft, secret)
     return {
         "id": row.id,
         "target": row.target,
@@ -486,3 +525,361 @@ def refresh_pending_proposal_cards(row: DataSourceProposal, status_override: str
 
 def public_proposal_dict(row: DataSourceProposal) -> dict[str, Any]:
     return build_proposal_card_snapshot(row)
+
+
+
+# ---------------- MCP / Skill 配置提案扩展（复用提案表与审批状态机） ----------------
+
+MCP_ENV_PREFIX = "ENV:"
+MCP_HDR_PREFIX = "HDR:"
+
+
+def _pack_mcp_secrets(env_d: dict[str, str], hdr_d: dict[str, str]) -> str:
+    flat: dict[str, str] = {}
+    for k, v in env_d.items():
+        if str(k).strip() and str(v):
+            flat[MCP_ENV_PREFIX + str(k)] = str(v)
+    for k, v in hdr_d.items():
+        if str(k).strip() and str(v):
+            flat[MCP_HDR_PREFIX + str(k)] = str(v)
+    return encrypt_secret_dict(flat)
+
+
+def _unpack_mcp_secrets(raw_enc: str) -> tuple[dict[str, str], dict[str, str]]:
+    d = decrypt_secret_str(raw_enc)
+    env_d: dict[str, str] = {}
+    hdr_d: dict[str, str] = {}
+    for k, v in d.items():
+        if k.startswith(MCP_ENV_PREFIX):
+            env_d[k[len(MCP_ENV_PREFIX):]] = v
+        elif k.startswith(MCP_HDR_PREFIX):
+            hdr_d[k[len(MCP_HDR_PREFIX):]] = v
+        else:
+            env_d[k] = v
+    return env_d, hdr_d
+
+
+def _split_sensitive_fields(draft_fields: dict[str, Any], sec_env: dict[str, Any], sec_hdr: dict[str, Any]) -> tuple[dict[str, str], dict[str, str], dict[str, str], dict[str, str]]:
+    import re as _re
+
+    env_out = {str(k): str(v) for k, v in (draft_fields.get("env") or {}).items()}
+    hdr_out = {str(k): str(v) for k, v in (draft_fields.get("headers") or {}).items()}
+    se = {str(k): str(v) for k, v in (sec_env or {}).items() if v is not None and str(v) != ""}
+    sh = {str(k): str(v) for k, v in (sec_hdr or {}).items() if v is not None and str(v) != ""}
+    sens_re = _re.compile(r"(token|secret|password|api[_-]?key|authorization)", _re.I)
+
+    for k in list(env_out.keys()):
+        v = env_out[k]
+        if v and "${" not in v and sens_re.search(k):
+            se.setdefault(k, v)
+            del env_out[k]
+    for k in list(hdr_out.keys()):
+        v = hdr_out[k]
+        if v and "${" not in v and (sens_re.search(k) or k.lower() == "cookie"):
+            sh.setdefault(k, v)
+            del hdr_out[k]
+
+    return env_out, hdr_out, se, sh
+
+
+def _extract_single_mcp_input(payload: dict[str, Any]) -> dict[str, Any]:
+    cfg = payload.get("config") if isinstance(payload.get("config"), dict) else {}
+    name = str(payload.get("name") or cfg.get("name") or "").strip()
+
+    mapping: dict[str, Any] | None = None
+    if isinstance(payload.get("mcpServers"), dict):
+        mapping = payload["mcpServers"]
+    elif isinstance(cfg.get("mcpServers"), dict):
+        mapping = cfg["mcpServers"]
+    elif cfg and not ("command" in cfg or "url" in cfg or "args" in cfg):
+        entries = {k: v for k, v in cfg.items() if isinstance(v, dict) and ("command" in v or "url" in v)}
+        if entries:
+            mapping = entries
+
+    if mapping:
+        chosen_key = name if name and name in mapping else next(iter(mapping.keys()))
+        entry = mapping[chosen_key]
+        if not isinstance(entry, dict):
+            _raise("MCP_INVALID_CONFIG", f"MCP 配置项 {chosen_key} 格式不正确")
+        name = name or str(chosen_key)
+        merged = {**entry}
+    else:
+        base = cfg if cfg else payload
+        merged = {k: v for k, v in base.items() if k not in ("secret", "secretEnv", "secretHeaders", "requiredSecrets", "config", "target", "sessionId")}
+
+    if not name:
+        name = str(merged.get("name") or "").strip()
+    merged["name"] = name
+    return merged
+
+
+def _normalize_mcp_draft(fields_input: dict[str, Any]) -> dict[str, Any]:
+    from app.services import agent_mcp_service as mcp_svc
+
+    clean = mcp_svc.validate_server_fields(fields_input)
+    return {
+        "name": clean["name"],
+        "transport": clean.get("transport", "stdio"),
+        "command": clean.get("command", ""),
+        "args": clean.get("args_json", []) or [],
+        "cwd": clean.get("cwd", ""),
+        "url": clean.get("url", ""),
+        "env": clean.get("env_json", {}) or {},
+        "headers": clean.get("headers_json", {}) or {},
+        "timeoutSec": clean.get("timeout_sec", 60),
+        "exposure": clean.get("exposure", "direct"),
+        "allowInsecureHttp": bool(clean.get("allow_insecure_http", False)),
+        "description": clean.get("description", "") or "",
+        "requiredSecrets": [str(x) for x in (fields_input.get("requiredSecrets") or []) if str(x).strip()],
+    }
+
+
+def _missing_mcp_secrets(draft: dict[str, Any], senv: dict[str, str], shdr: dict[str, str]) -> list[str]:
+    missing: list[str] = []
+    for k in draft.get("requiredSecrets") or []:
+        if not str(senv.get(k) or shdr.get(k) or "").strip():
+            missing.append(k)
+    return missing
+
+
+def run_mcp_proposal_test(draft: dict[str, Any], senv: dict[str, str], shdr: dict[str, str]) -> dict[str, Any]:
+    import asyncio
+
+    from app.services.mcp_probe import run_mcp_probe
+
+    checked_at = utc_now_iso()
+    probe_env = dict(draft.get("env") or {})
+    for k in senv:
+        probe_env[k] = "${" + k + "}"
+    probe_hdr = dict(draft.get("headers") or {})
+    for k in shdr:
+        probe_hdr[k] = "${" + k + "}"
+    cfg = {
+        "command": draft.get("command", "") if draft.get("transport") == "stdio" else "",
+        "args": draft.get("args") or [],
+        "cwd": draft.get("cwd") or "",
+        "url": draft.get("url", ""),
+        "env": probe_env,
+        "headers": probe_hdr,
+    }
+    try:
+        res = asyncio.run(run_mcp_probe(cfg, senv, shdr, timeout_sec=min(float(draft.get("timeoutSec") or 60), 20)))
+    except Exception as exc:
+        res = {"ok": False, "message": str(exc)[:300], "tools": []}
+
+    ok = bool(res.get("ok"))
+    tools = list(res.get("tools") or [])
+    msg = str(res.get("message") or ("连接成功" if ok else "连接失败"))
+    return {
+        "ok": ok,
+        "summary": msg + (f"（{', '.join(tools[:5])}{'…' if len(tools) > 5 else ''}）" if ok and tools else ""),
+        "checkedAt": checked_at,
+        "tools": tools[:40],
+        "endpoints": [{
+            "operation": draft["name"],
+            "label": "MCP 连接测试",
+            "ok": ok,
+            "message": msg,
+            "latencyMs": res.get("latencyMs"),
+            "columns": [],
+            "previewRows": [{"工具": t} for t in tools[:5]],
+        }],
+    }
+
+
+def _prepare_mcp_parts(raw_fields: dict[str, Any], se_in: dict[str, Any], sh_in: dict[str, Any], base_secret_env: dict[str, str] | None = None, base_secret_hdr: dict[str, str] | None = None) -> tuple[dict[str, Any], dict[str, str], dict[str, str]]:
+    plain_env, plain_hdr, se_new, sh_new = _split_sensitive_fields(raw_fields, se_in, sh_in)
+    se = dict(base_secret_env or {})
+    sh = dict(base_secret_hdr or {})
+    # se_new/sh_new 来自显式提交与剥离字面值，覆盖同名旧值；base 保留未提及的已填密钥
+    for k, v in se_new.items():
+        se[k] = v
+    for k, v in sh_new.items():
+        sh[k] = v
+
+    clean_fields = {**raw_fields, "env": plain_env, "headers": plain_hdr}
+    draft = _normalize_mcp_draft(clean_fields)
+    return draft, se, sh
+
+
+def create_mcp_proposal_sync(db: Session, session_id: str, page_id: str, payload: dict[str, Any]) -> DataSourceProposal:
+    fields_in = _extract_single_mcp_input(payload)
+    se_in: dict[str, Any] = dict(payload.get("secretEnv") or {})
+    sh_in: dict[str, Any] = dict(payload.get("secretHeaders") or {})
+    if isinstance(payload.get("secret"), dict):
+        for k, v in payload["secret"].items():
+            se_in.setdefault(str(k), v)
+    if "requiredSecrets" not in fields_in and payload.get("requiredSecrets"):
+        fields_in["requiredSecrets"] = payload["requiredSecrets"]
+    draft, senv, shdr = _prepare_mcp_parts(fields_in, se_in, sh_in)
+    sec_enc = _pack_mcp_secrets(senv, shdr)
+    test_report = run_mcp_proposal_test(draft, senv, shdr)
+
+    row = DataSourceProposal(
+        session_id=str(session_id or ""),
+        page_id=str(page_id or ""),
+        target="mcp_server",
+        status="pending",
+        version=1,
+        draft_json=draft,
+        secret_encrypted=sec_enc,
+        secret_filled_json=sorted(set(list(senv.keys()) + list(shdr.keys()))),
+        test_report_json=test_report,
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+def apply_mcp_approval_sync(db: Session, row: DataSourceProposal, inline_secrets: dict[str, Any] | None, overrides: dict[str, Any] | None) -> dict[str, Any]:
+    from app.services import agent_mcp_service as mcp_svc
+
+    senv, shdr = _unpack_mcp_secrets(row.secret_encrypted or "")
+    inl = {str(k): str(v) for k, v in (inline_secrets or {}).items() if v is not None and str(v) != ""}
+    draft = dict(row.draft_json or {})
+    for k in ("name", "command", "url", "description", "args", "env", "headers"):
+        if overrides and k in overrides and overrides[k] is not None:
+            draft[k] = overrides[k]
+    draft = _normalize_mcp_draft(draft)
+    if draft.get("transport") == "http":
+        shdr.update(inl)
+    else:
+        senv.update(inl)
+
+    missing = _missing_mcp_secrets(draft, senv, shdr)
+    if missing:
+        _raise("PROPOSAL_SECRETS_MISSING", f"请先填入以下必填密钥项后再点击允许：{', '.join(missing)}")
+
+    fields = {
+        "name": draft["name"],
+        "transport": draft["transport"],
+        "command": draft["command"],
+        "args": draft["args"],
+        "cwd": draft["cwd"],
+        "url": draft["url"],
+        "env": draft["env"],
+        "headers": draft["headers"],
+        "secretEnv": senv,
+        "secretHeaders": shdr,
+        "timeoutSec": draft["timeoutSec"],
+        "exposure": draft["exposure"],
+        "allowInsecureHttp": draft["allowInsecureHttp"],
+        "enabled": True,
+        "description": draft["description"],
+    }
+    try:
+        created = mcp_svc.create_server(db, fields)
+    except ValueError as exc:
+        _raise("MCP_SERVER_INVALID", str(exc))
+    return created
+
+
+def _normalize_skill_draft(raw_md: str, db: Session, overwrite: bool = True) -> dict[str, Any]:
+    from app.services.agent_skills_service import build_skill_md, parse_skill_md
+
+    raw = (raw_md or "").strip()
+    meta, body = parse_skill_md(raw)  # 内部已校验 name/description 合法性
+    if not body.strip():
+        _raise("SKILL_BODY_EMPTY", "SKILL.md 正文内容不能为空")
+    canonical_raw = build_skill_md(meta["name"], meta["description"], body)
+    existing = db.scalar(select(AgentSkill).where(AgentSkill.name == meta["name"]))
+    blocked = bool(existing and existing.source in ("builtin", "winmale"))
+    return {
+        "name": meta["name"],
+        "description": meta["description"],
+        "bodyPreview": body[:12000],
+        "rawMarkdown": canonical_raw,
+        "willOverwrite": bool(existing is not None and not blocked),
+        "existingSource": existing.source if existing else "",
+        "blockedReason": "与平台内置/WinMale 官方技能同名，不允许覆盖，请修改技能 name" if blocked else "",
+        "overwrite": bool(overwrite),
+        "requiredSecrets": [],
+        "endpoints": [],
+    }
+
+
+def _skill_test_report(draft: dict[str, Any]) -> dict[str, Any]:
+    ok = not draft.get("blockedReason")
+    summary = draft.get("blockedReason") or f"SKILL.md 格式校验通过（正文 {len(draft.get('bodyPreview') or '')} 字）"
+    return {"ok": ok, "summary": summary, "checkedAt": utc_now_iso(), "endpoints": []}
+
+
+def create_skill_proposal_sync(db: Session, session_id: str, page_id: str, payload: dict[str, Any]) -> DataSourceProposal:
+    raw_md = str(payload.get("skillMarkdown") or payload.get("content") or "").strip()
+    if not raw_md and payload.get("name") and payload.get("body"):
+        from app.services.agent_skills_service import build_skill_md
+
+        raw_md = build_skill_md(str(payload["name"]), str(payload.get("description") or ""), str(payload["body"]))
+    if not raw_md:
+        raise ValueError("请提供 skillMarkdown（完整 SKILL.md 文本）或 name/description/body")
+
+    draft = _normalize_skill_draft(raw_md, db, overwrite=bool(payload.get("overwrite", True)))
+    row = DataSourceProposal(
+        session_id=str(session_id or ""),
+        page_id=str(page_id or ""),
+        target="skill_md",
+        status="pending",
+        version=1,
+        draft_json=draft,
+        secret_encrypted="",
+        secret_filled_json=[],
+        test_report_json=_skill_test_report(draft),
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+def apply_skill_approval_sync(db: Session, row: DataSourceProposal, overrides: dict[str, Any] | None) -> dict[str, Any]:
+    from app.services.agent_skills_service import build_skill_md, get_skills_root, parse_skill_md, public_skill, skill_root_for
+
+    draft = _normalize_skill_draft(draft_md_from(row, overrides), db, bool((row.draft_json or {}).get("overwrite", True)))
+    if draft.get("blockedReason"):
+        raise ValueError(draft["blockedReason"])
+    meta, body = parse_skill_md(draft["rawMarkdown"])
+    canonical = build_skill_md(meta["name"], meta["description"], body)
+
+    existing = db.scalar(select(AgentSkill).where(AgentSkill.name == meta["name"]))
+    skills_base = get_skills_root().resolve()
+
+    if existing is not None:
+        if existing.source in ("builtin", "winmale"):
+            raise ValueError("不能覆盖平台内置或 WinMale 官方技能")
+        target_dir = skill_root_for(existing).resolve()
+        target_dir.mkdir(parents=True, exist_ok=True)
+        (target_dir / "SKILL.md").write_text(canonical, encoding="utf-8")
+        existing.dir_name = target_dir.relative_to(skills_base).as_posix()
+        existing.description = meta["description"]
+        existing.source = existing.source if existing.source in ("custom", "imported") else "imported"
+        existing.enabled = True
+        row_out = existing
+    else:
+        dir_name = meta["name"]
+        target_dir = (skills_base / dir_name).resolve()
+        seq = 1
+        while target_dir.exists():
+            dir_name = f"{meta['name']}-{seq}"
+            target_dir = (skills_base / dir_name).resolve()
+            seq += 1
+        target_dir.mkdir(parents=True, exist_ok=False)
+        (target_dir / "SKILL.md").write_text(canonical, encoding="utf-8")
+        row_out = AgentSkill(
+            name=meta["name"],
+            description=meta["description"],
+            source="imported",
+            enabled=True,
+            dir_name=dir_name,
+        )
+        db.add(row_out)
+
+    db.commit()
+    db.refresh(row_out)
+    return public_skill(row_out)
+
+
+def draft_md_from(row: DataSourceProposal, overrides: dict[str, Any] | None) -> str:
+    if overrides and isinstance(overrides.get("rawMarkdown"), str) and overrides["rawMarkdown"].strip():
+        return overrides["rawMarkdown"]
+    return str((row.draft_json or {}).get("rawMarkdown") or "")

@@ -5,6 +5,7 @@ import { apiDelete, apiGet, apiPatch, apiPost } from '../api/client';
 import { ConfirmDialog } from '../components/Modal';
 import { useToast } from '../components/Toast';
 import { formatKeyValueLines, parseArgsLines, parseKeyValueLines } from './mcpConfigFormat';
+import { AiConfigFromTextButton } from './AiConfigFromTextButton';
 
 interface McpServerItem {
   id: string;
@@ -278,14 +279,21 @@ export function McpSection({ active }: { active: boolean }) {
         >
           {importOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />} 从现有客户端 JSON（mcpServers）导入
         </button>
-        <button
-          type="button"
-          onClick={openCreate}
-          className="px-3 py-1.5 rounded-lg bg-neutral-900 text-white text-xs font-medium hover:bg-neutral-800 cursor-pointer flex items-center gap-1.5"
-          data-testid="mcp-create-btn"
-        >
+        <div className="flex items-center gap-2">
+          <AiConfigFromTextButton
+            mode="mcp"
+            buttonText="让 AI 帮我配置"
+            className="px-3 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50/70 text-indigo-800 hover:bg-indigo-100 text-xs font-medium cursor-pointer flex items-center gap-1.5"
+          />
+          <button
+            type="button"
+            onClick={openCreate}
+            className="px-3 py-1.5 rounded-lg bg-neutral-900 text-white text-xs font-medium hover:bg-neutral-800 cursor-pointer flex items-center gap-1.5"
+            data-testid="mcp-create-btn"
+          >
           <Plus size={13} /> 添加 MCP 服务
-        </button>
+          </button>
+        </div>
       </div>
 
       {importOpen && (

@@ -167,18 +167,75 @@ export default function (pi: ExtensionAPI) {
 
   pi.registerTool({
     name: "supplement_datasource_proposal",
-    label: "补充数据源提案配置",
-    promptSnippet: "把用户发来的密钥或补充配置合并进提案并重新弹出确认卡片",
-    description: "当用户通过聊天发来密钥或要求修改未批准的提案时调用。增量合并 secret（值为空字符串可删除某项）与 draftPatch，重新试取并在对话底部推送一张新的确认卡片（旧卡片自动作废）。若用户已批准/拒绝过该提案会报错，需新建提案。",
+    label: "补充配置提案内容",
+    promptSnippet: "把用户发来的密钥或补充内容合并进未批准提案并重新弹出确认卡片（支持数据源/MCP/Skill 提案）",
+    description: "当用户通过聊天发来密钥或要求修改未批准的提案时调用（同样适用于 MCP 与 Skill 提案）。重新试取/校验并在对话底部推送新版确认卡片（旧卡片自动作废）。MCP 环境变量密钥放 secretEnv、请求头密钥放 secretHeaders；Skill 修改传 skillMarkdown。已批准/已拒绝的提案不能补充，需新建。",
     parameters: Type.Object({
       proposalId: Type.String({ description: "要补充的提案 ID" }),
-      secret: OptionalDict("补充的密钥键值对，如 {token: '用户给的值'} 或 {apiKey: '...'}。wmshare 的密钥键名为 clientId 和 apiKey"),
-      draftPatch: OptionalDict("可选的草稿字段更新（如 baseUrl、authType、endpoints、requiredSecrets、security）"),
+      secret: OptionalDict("通用补充密钥键值对（数据源/wmshare 用，如 {apiKey: '...'}）"),
+      secretEnv: OptionalDict("MCP 提案专用：补充的环境变量密钥，如 {API_KEY: '...'}"),
+      secretHeaders: OptionalDict("MCP 提案专用：补充的请求头密钥，如 {Authorization: 'Bearer ...'}"),
+      skillMarkdown: Type.Optional(Type.String({ description: "Skill 提案专用：替换后的完整 SKILL.md Markdown 文本" })),
+      draftPatch: OptionalDict("可选的草稿字段更新（如 baseUrl、authType、command、args、url、endpoints、requiredSecrets）"),
     }),
     async execute(_id, params, signal) {
-      const res = await callApi(`/api/agent/datasource-proposals/${encodeURIComponent(params.proposalId)}/supplement`, "POST", {
+      const body: Record<string, any> = {
         secret: params.secret || {},
         draftPatch: params.draftPatch || {},
+      };
+      if (params.secretEnv) body.secretEnv = params.secretEnv;
+      if (params.secretHeaders) body.secretHeaders = params.secretHeaders;
+      if (params.skillMarkdown) body.skillMarkdown = params.skillMarkdown;
+      const res = await callApi(`/api/agent/datasource-proposals/${encodeURIComponent(params.proposalId)}/supplement`, "POST", body, signal);
+      return okResult(res);
+    },
+  });
+
+  pi.registerTool({
+    name: "propose_mcp_server",
+    label: "发起 MCP 服务添加申请",
+    promptSnippet: "提交一份 MCP 服务配置提案，自动测试连接并生成确认卡片等待用户批准",
+    description: "将用户提供的 MCP 配置（支持 mcpServers JSON、单个 server 配置、command/args/env 或 url/headers）提交为待审批提案。后端会自动脱敏剥离字面值密钥加密存储并真实试连测试（列出发现的工具），在对话中推送「允许添加」确认卡片。用户点击允许后才正式写入 MCP 设置。调用后向用户说明确认内容与缺失密钥并结束本轮等待。",
+    parameters: Type.Object({
+      name: Type.Optional(Type.String({ description: "MCP 服务标识名（字母/数字/_/-），不填则从 mcpServers 配置 key 自动取" })),
+      mcpServers: OptionalDict("直接粘贴的 mcpServers 字典，如 {\"my-mcp\": {\"command\":\"npx\",\"args\":[...]}}（可选）"),
+      config: OptionalDict("单个 server 的配置对象，如 { command:'npx', args:[...] } 或 { url:'https://...' }（可选，若未用 mcpServers）"),
+      transport: Type.Optional(Type.String({ description: "stdio 或 http（若给了 url 自动按 http）" })),
+      command: Type.Optional(Type.String({ description: "stdio 启动命令（可选）" })),
+      args: Type.Optional(Type.Array(Type.String({ description: "stdio 启动参数项（每个元素是一个参数）" }))),
+      url: Type.Optional(Type.String({ description: "Streamable HTTP MCP 地址（可选）" })),
+      env: OptionalDict("普通环境变量（字面值密钥请尽量放 secretEnv，放在 env 里含 token/key 字面值也会被自动剥离加密）"),
+      headers: OptionalDict("普通请求头（Authorization 等敏感值会自动剥离到加密存储）"),
+      secretEnv: OptionalDict("密钥环境变量（加密存储），如 {API_KEY: 'xxx'}"),
+      secretHeaders: OptionalDict("敏感请求头（加密存储），如 {Authorization: 'Bearer xxx'}"),
+      requiredSecrets: Type.Optional(Type.Array(Type.String({ description: "必须由用户补充的密钥键名，如 API_KEY" }))),
+      exposure: Type.Optional(Type.String({ description: "direct（默认）/ deferred / codemode" })),
+      timeoutSec: Type.Optional(Type.Number({ description: "超时秒数，默认 60" })),
+      allowInsecureHttp: Type.Optional(Type.Boolean({ description: "非本机内网 HTTP 地址是否允许（需用户可信内网，默认 false）" })),
+      description: Type.Optional(Type.String({ description: "一句话用途说明" })),
+    }),
+    async execute(_id, params, signal) {
+      const body: Record<string, any> = { target: "mcp_server", ...params };
+      if (params.mcpServers) body.config = { mcpServers: params.mcpServers };
+      const res = await callApi("/api/agent/datasource-proposals", "POST", body, signal);
+      return okResult(res);
+    },
+  });
+
+  pi.registerTool({
+    name: "propose_skill",
+    label: "发起 Skill 导入申请",
+    promptSnippet: "提交一份合规 SKILL.md 文本提案，生成确认卡片让用户批准导入",
+    description: "把整理好的完整 SKILL.md（必须含合法 YAML frontmatter，name 为 1~64 位小写字母/数字/连字符，description 写清做什么与何时使用）提交为导入提案，生成对话确认卡片。用户点击「允许添加」后才真正写入并启用。若用户给的是技能网页链接，先 fetch_web_page 读懂内容并整理为规范的 SKILL.md 再调用本工具；若同名非内置技能已存在，用户批准后会覆盖更新，不可覆盖平台内置或 WinMale 内置技能。",
+    parameters: Type.Object({
+      skillMarkdown: Type.String({ description: "完整的 SKILL.md 文本（含 --- frontmatter --- 与 Markdown 正文）" }),
+      overwrite: Type.Optional(Type.Boolean({ description: "同名普通技能已存在时是否允许用户确认后覆盖，默认 true" })),
+    }),
+    async execute(_id, params, signal) {
+      const res = await callApi("/api/agent/datasource-proposals", "POST", {
+        target: "skill_md",
+        skillMarkdown: params.skillMarkdown,
+        overwrite: params.overwrite !== false,
       }, signal);
       return okResult(res);
     },

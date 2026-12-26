@@ -152,9 +152,18 @@ async def create_proposal(
 ):
     session_id = str(payload.get("sessionId") or x_wmcanvas_session_id or "").strip()
     page_id = str(payload.get("pageId") or "").strip()
+    target_kind = str(payload.get("target") or "custom").strip()
     try:
-        row = await run_in_threadpool(svc.create_proposal_sync, db, session_id, page_id, payload)
+        if target_kind == "mcp_server":
+            row = await run_in_threadpool(svc.create_mcp_proposal_sync, db, session_id, page_id, payload)
+        elif target_kind == "skill_md":
+            row = await run_in_threadpool(svc.create_skill_proposal_sync, db, session_id, page_id, payload)
+        else:
+            row = await run_in_threadpool(svc.create_proposal_sync, db, session_id, page_id, payload)
     except DataQueryError as exc:
+        raise _http_err(exc) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail={"code": "PROPOSAL_INVALID", "message": str(exc)}) from exc
         raise _http_error(exc) from exc
     svc.push_new_proposal_card_to_session(row)
     snap = svc.public_proposal_dict(row)
@@ -216,6 +225,49 @@ async def decide_proposal(proposal_id: str, payload: ProposalDecisionPayload, db
         svc.refresh_pending_proposal_cards(row, "rejected")
         reason_txt = f"原因：{row.decision_note}" if row.decision_note else ""
         _trigger_agent_notice(session_id, f"【系统通知】用户拒绝了数据源配置提案「{(row.draft_json or {}).get('name', '')}」（提案ID：{row.id}）{reason_txt}。请不要擅自添加该数据源，可询问用户希望如何调整后重新提案。")
+        return svc.public_proposal_dict(row)
+
+    # approve（MCP 服务 / Skill 导入提案分支）
+    if row.target == "mcp_server":
+        try:
+            created = await run_in_threadpool(svc.apply_mcp_approval_sync, db, row, payload.inlineSecrets, payload.overrides)
+        except DataQueryError as exc:
+            raise _http_err(exc) from exc
+        row.status = "approved"
+        row.applied_source_id = created["id"]
+        row.secret_encrypted = ""
+        row.secret_filled_json = []
+        row.decision_note = note or "已添加 MCP 服务"
+        row.updated_at = utc_now_iso()
+        db.commit()
+        db.refresh(row)
+        svc.refresh_pending_proposal_cards(row, "approved")
+        from app.agent.session_manager import get_session_manager
+
+        await get_session_manager().on_config_changed()
+        _trigger_agent_notice(
+            session_id,
+            f"【系统确认】用户已在确认卡片中点击「允许添加」，MCP 服务「{created['name']}」已正式添加并启用（配置变更已生效，MCP 连接将在本轮新启动的 Agent 进程中自动建立，工具命名形如 mcp__{created['name']}__工具名）。请向用户简要确认 MCP 已配置成功、可以在对话中使用的工具数量或用途即可；若需立即调用而工具尚未出现在当前轮列表中，告知用户下一条消息即可直接调用。",
+        )
+        return svc.public_proposal_dict(row)
+
+    if row.target == "skill_md":
+        try:
+            applied = await run_in_threadpool(svc.apply_skill_approval_sync, db, row, payload.overrides)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail={"code": "SKILL_IMPORT_INVALID", "message": str(exc)}) from exc
+        row.status = "approved"
+        row.applied_source_id = applied["id"]
+        row.secret_encrypted = ""
+        row.decision_note = note or "已导入 Skill"
+        row.updated_at = utc_now_iso()
+        db.commit()
+        db.refresh(row)
+        svc.refresh_pending_proposal_cards(row, "approved")
+        _trigger_agent_notice(
+            session_id,
+            f"【系统确认】用户已在确认卡片中点击「允许添加」，Skill「{applied['name']}」已成功导入并启用，后续可通过 activate_skill(name=\"{applied['name']}\") 激活使用（也可在输入框输入 / 选择它）。请向用户简要确认导入成功及该技能用途即可。",
+        )
         return svc.public_proposal_dict(row)
 
     # approve

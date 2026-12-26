@@ -14,6 +14,7 @@ import { type ElementChipItem } from './elementPicker';
 import { buildRichPrompt, parseUserMessageSegments } from './elementRefFormat';
 import { clearEditorContent, getChipElementMeta, insertChipIntoEditor, insertTextIntoEditor, isRangeInside, serializeComposerEditor, setEditorPlainText, updateChipNode } from './richComposer';
 import { DatasourceProposalCard } from './DatasourceProposalCard';
+import { McpProposalCard, SkillProposalCard } from './McpSkillProposalCards';
 import { extractSkillNamesFromEditor, filterSkillsForSlash, findSlashTrigger, insertSkillChipIntoEditor, skillDisplayLabel, type SkillOption } from './skillSlashMenu';
 
 interface AgentStatus {
@@ -58,7 +59,7 @@ export function AgentPanel({
   open: boolean;
   onClose: () => void;
   page: PageAggregate;
-  pendingPrompt?: { text: string; nonce: number } | null;
+  pendingPrompt?: { text: string; nonce: number; attachmentIds?: string[] } | null;
   onConsumePendingPrompt?: () => void;
 }) {
   const { openSettings } = useUi();
@@ -230,7 +231,9 @@ export function AgentPanel({
     handledPromptNonceRef.current = pendingPrompt.nonce;
     const text = pendingPrompt.text.trim();
     if (text && ready && !isStreaming && !initializing) {
-      void sendMessage(text);
+      const attIds = Array.isArray(pendingPrompt.attachmentIds) ? pendingPrompt.attachmentIds.filter(Boolean) : [];
+      if (attIds.length) void sendMessage(text, attIds);
+      else void sendMessage(text);
     } else if (text) {
       window.setTimeout(() => applyPlainTextToEditor(text), 0);
     }
@@ -1036,6 +1039,9 @@ function UserMessageContent({ text }: { text: string }) {
 
 function ItemView({ item, isLast, isStreaming }: { item: AgentItem; isLast: boolean; isStreaming: boolean }) {
   if (item.role === 'proposal' && item.proposal) {
+    const t = item.proposal.target;
+    if (t === 'mcp_server') return <McpProposalCard data={item.proposal} />;
+    if (t === 'skill_md') return <SkillProposalCard data={item.proposal} />;
     return <DatasourceProposalCard data={item.proposal} />;
   }
 

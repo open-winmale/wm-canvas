@@ -46,7 +46,7 @@ export function BoardPage() {
   const [moreOpen, setMoreOpen] = useState(false);
   const [moreAnchor, setMoreAnchor] = useState<DOMRect | null>(null);
   const [agentOpen, setAgentOpen] = useState(false);
-  const [aiPromptRequest, setAiPromptRequest] = useState<{ text: string; nonce: number } | null>(null);
+  const [aiPromptRequest, setAiPromptRequest] = useState<{ text: string; nonce: number; attachmentIds?: string[] } | null>(null);
 
   useEffect(() => {
     try {
@@ -55,13 +55,14 @@ export function BoardPage() {
         window.sessionStorage.removeItem('wm_pending_agent_prompt');
         const parsed = JSON.parse(raw);
         const text = String(parsed?.text || '').trim();
+        const attIds = Array.isArray(parsed?.attachmentIds) ? parsed.attachmentIds.filter((x: any) => typeof x === 'string') : [];
         if (text) {
           window.setTimeout(() => {
             window.dispatchEvent(new Event('wm:agent-open-panel'));
-            if (parsed.kind === 'draft') {
+            if (parsed.kind === 'draft' && !attIds.length) {
               window.dispatchEvent(new CustomEvent('wm:agent-draft', { detail: { text } }));
             } else {
-              window.dispatchEvent(new CustomEvent('wm:agent-auto-prompt', { detail: { text } }));
+              window.dispatchEvent(new CustomEvent('wm:agent-auto-prompt', { detail: { text, attachmentIds: attIds } }));
             }
           }, 150);
         }
@@ -73,10 +74,12 @@ export function BoardPage() {
 
   useEffect(() => {
     const onAutoPrompt = (ev: Event) => {
-      const text = (ev as CustomEvent<{ text?: string }>).detail?.text?.trim();
+      const detail = (ev as CustomEvent<{ text?: string; attachmentIds?: string[] }>).detail || {};
+      const text = (detail.text || '').trim();
       if (!text) return;
+      const attIds = Array.isArray(detail.attachmentIds) ? detail.attachmentIds.filter((x) => typeof x === 'string') : [];
       setAgentOpen(true);
-      setAiPromptRequest({ text, nonce: Date.now() });
+      setAiPromptRequest({ text, nonce: Date.now(), ...(attIds.length ? { attachmentIds: attIds } : {}) });
     };
     window.addEventListener('wm:agent-auto-prompt', onAutoPrompt);
     return () => window.removeEventListener('wm:agent-auto-prompt', onAutoPrompt);

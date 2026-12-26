@@ -256,6 +256,10 @@ def list_servers(db: Session) -> list[dict[str, Any]]:
     return [public_server(r) for r in rows]
 
 
+def validate_server_fields(fields: dict[str, Any]) -> dict[str, Any]:
+    return _validate_and_normalize_fields(fields, partial=False)
+
+
 def create_server(db: Session, fields: dict[str, Any]) -> dict[str, Any]:
     clean = _validate_and_normalize_fields(fields, partial=False)
     clean["secret_env_encrypted"] = _prepare_secret_env({}, fields.get("secretEnv"), False)
