@@ -190,6 +190,9 @@ class AgentSkill(Base, TimestampMixin):
     source: Mapped[str] = mapped_column(String(16), default="custom")
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     dir_name: Mapped[str] = mapped_column(String(80), nullable=False)
+    external_id: Mapped[str] = mapped_column(String(80), default="")
+    version: Mapped[str] = mapped_column(String(40), default="")
+    runtime_mode: Mapped[str] = mapped_column(String(24), default="")
 
 
 class AgentMcpServer(Base, TimestampMixin):

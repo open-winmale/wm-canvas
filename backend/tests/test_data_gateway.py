@@ -228,7 +228,7 @@ def test_migration_v4_backfills_existing_data_sources(tmp_path):
         conn.exec_driver_sql("PRAGMA user_version = 3")
 
     res = mig.run_migrations(eng)
-    assert res["toVersion"] == 4
+    assert res["toVersion"] == mig.MIGRATIONS[-1][0] and res["toVersion"] >= 4
     con = sqlite3.connect(str(db_file))
     row = con.execute("SELECT enabled, origin, base_url FROM data_sources WHERE id = 'ds_old12345'").fetchone()
     con.close()

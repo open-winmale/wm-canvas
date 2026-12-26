@@ -14,6 +14,7 @@ EXTENSION_PATH = AGENT_RUNTIME_DIR / "extensions" / "wmcanvas-tools.ts"
 SKILL_EXTENSION_PATH = AGENT_RUNTIME_DIR / "extensions" / "skill-tools.ts"
 MCP_EXTENSION_PATH = AGENT_RUNTIME_DIR / "extensions" / "mcp-config.ts"
 PROPOSAL_EXTENSION_PATH = AGENT_RUNTIME_DIR / "extensions" / "datasource-proposal-tools.ts"
+WINMALE_EXTENSION_PATH = AGENT_RUNTIME_DIR / "extensions" / "winmale-tools.ts"
 SYSTEM_PROMPT_PATH = AGENT_RUNTIME_DIR / "system-prompt.md"
 
 
@@ -155,6 +156,7 @@ def build_pi_args(model_ref: dict, session_file: str | None = None, session_dir:
         "-e", str(SKILL_EXTENSION_PATH),
         "-e", str(MCP_EXTENSION_PATH),
         "-e", str(PROPOSAL_EXTENSION_PATH),
+        "-e", str(WINMALE_EXTENSION_PATH),
         "-e", "builtin:mcp",
         "-e", "builtin:tool-search",
         "-e", "builtin:codemode",

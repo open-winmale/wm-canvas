@@ -6,6 +6,7 @@ export interface AgentItem {
   id: string;
   role: 'user' | 'assistant' | 'tool' | 'proposal';
   proposal?: any;
+  skills?: { name: string }[];
   text?: string;
   thinking?: string;
   toolName?: string;
@@ -224,15 +225,16 @@ export function useAgentSession(pageId: string, open: boolean, ready: boolean) {
     setSessionNonce((n) => n + 1);
   }, [pageId]);
 
-  const sendMessage = useCallback(async (raw: string, attachmentIds: string[] = []) => {
+  const sendMessage = useCallback(async (raw: string, attachmentIds: string[] = [], skillNames: string[] = []) => {
     const message = (raw || '').trim();
-    if (!message && !attachmentIds.length) return;
+    const cleanSkills = skillNames.filter((s) => !!s).slice(0, 6);
+    if (!message && !attachmentIds.length && !cleanSkills.length) return;
     setError(null);
     try {
       const sid = await ensureSession();
       setIsStreaming(true);
       try {
-        await apiPost(`/api/agent/sessions/${encodeURIComponent(sid)}/messages`, { message, attachmentIds });
+        await apiPost(`/api/agent/sessions/${encodeURIComponent(sid)}/messages`, { message, attachmentIds, skillNames: cleanSkills });
       } catch (err: any) {
         if (err?.status === 404) {
           sessionStorage.removeItem(storageKey(pageId));

@@ -43,6 +43,9 @@ export function serializeComposerEditor(root: HTMLElement): { inlineText: string
     if (node.nodeType === Node.TEXT_NODE) return node.textContent || '';
     if (node.nodeType !== Node.ELEMENT_NODE) return '';
     const el = node as HTMLElement;
+    if (el.hasAttribute('data-skill-chip')) {
+      return ' ';
+    }
     if (el.hasAttribute('data-chip-id')) {
       const meta = chipMeta.get(el);
       if (!meta) return '';

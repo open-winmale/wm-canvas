@@ -29,7 +29,7 @@ TEXT_EXTENSIONS = {
     ".py", ".js", ".mjs", ".ts", ".html", ".css", ".xml", ".sql", ".toml", ".ini", ".cfg",
 }
 
-ALLOWED_SOURCES = {"builtin", "imported", "custom"}
+ALLOWED_SOURCES = {"builtin", "imported", "custom", "winmale"}
 
 
 def get_builtin_root() -> Path:
@@ -179,6 +179,18 @@ def sync_builtin_skills(db: Session) -> None:
 
 
 def public_skill(row: AgentSkill) -> dict[str, Any]:
+    if row.source == "winmale":
+        return {
+            "id": row.id,
+            "name": row.name,
+            "description": row.description,
+            "source": "winmale",
+            "enabled": bool(row.enabled),
+            "resourceCount": 0,
+            "version": row.version or "",
+            "createdAt": row.created_at,
+            "updatedAt": row.updated_at,
+        }
     try:
         resources = list_readable_resources(skill_root_for(row))
     except Exception:
@@ -196,6 +208,15 @@ def public_skill(row: AgentSkill) -> dict[str, Any]:
 
 
 def get_skill_detail(row: AgentSkill) -> dict[str, Any]:
+    if row.source == "winmale":
+        from app.services import winmale_skill_service
+
+        text = winmale_skill_service.build_master_skill_body()
+        return {
+            **public_skill(row),
+            "rawMarkdown": text,
+            "resources": [],
+        }
     root = skill_root_for(row)
     raw = (root / "SKILL.md").read_text(encoding="utf-8")
     return {
@@ -207,6 +228,9 @@ def get_skill_detail(row: AgentSkill) -> dict[str, Any]:
 
 def list_skills(db: Session) -> list[dict[str, Any]]:
     sync_builtin_skills(db)
+    from app.services import winmale_skill_service
+
+    winmale_skill_service.ensure_master_skill(db)
     rows = list(db.scalars(select(AgentSkill).order_by(AgentSkill.source, AgentSkill.name)).all())
     order = {"builtin": 0, "imported": 1, "custom": 2}
     rows.sort(key=lambda r: (order.get(r.source, 3), r.name))
@@ -227,8 +251,8 @@ def delete_skill(db: Session, skill_id: str) -> tuple[bool, str]:
     row = db.get(AgentSkill, skill_id)
     if row is None:
         return False, "技能不存在"
-    if row.source == "builtin":
-        return False, "内置技能不可删除，可使用开关将其禁用"
+    if row.source in ("builtin", "winmale"):
+        return False, "内置技能不可删除，可使用开关将其停用"
     root = skill_root_for(row)
     base = get_skills_root().resolve()
     if root != base and base in root.parents and root.is_dir():
@@ -389,6 +413,9 @@ def import_skill_zip(db: Session, data: bytes, overwrite: bool = False) -> dict[
 
 def runtime_catalog(db: Session) -> list[dict[str, str]]:
     sync_builtin_skills(db)
+    from app.services import winmale_skill_service
+
+    winmale_skill_service.ensure_master_skill(db)
     rows = list(db.scalars(select(AgentSkill).where(AgentSkill.enabled.is_(True)).order_by(AgentSkill.name)).all())
     return [{"name": r.name, "description": r.description} for r in rows]
 
@@ -396,11 +423,15 @@ def runtime_catalog(db: Session) -> list[dict[str, str]]:
 def activate_skill_for_runtime(db: Session, name: str) -> dict[str, Any]:
     sync_builtin_skills(db)
     row = db.scalar(select(AgentSkill).where(AgentSkill.name == (name or "").strip()))
+    if row is not None and row.source == "winmale":
+        from app.services import winmale_skill_service
+
+        return winmale_skill_service.activate_master_skill(db, row)
     if row is None:
-        avail = [r.name for r in db.scalars(select(AgentSkill).where(AgentSkill.enabled.is_(True))).all()]
+        avail = [r.name for r in db.scalars(select(AgentSkill).where(AgentSkill.enabled.is_(True), AgentSkill.source != "winmale")).all()]
         raise LookupError(f"技能 {name} 不存在或未启用。当前可用技能：{', '.join(sorted(avail)) or '（无）'}")
     if not row.enabled:
-        avail = [r.name for r in db.scalars(select(AgentSkill).where(AgentSkill.enabled.is_(True))).all()]
+        avail = [r.name for r in db.scalars(select(AgentSkill).where(AgentSkill.enabled.is_(True), AgentSkill.source != "winmale")).all()]
         raise PermissionError(f"技能 {row.name} 当前已被用户禁用，请勿激活。当前可用技能：{', '.join(sorted(avail)) or '（无）'}")
 
     root = skill_root_for(row)

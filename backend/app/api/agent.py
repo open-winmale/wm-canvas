@@ -91,7 +91,10 @@ def get_session(session_id: str):
 async def post_message(session_id: str, payload: AgentMessageCreate):
     s = _get_session_or_404(session_id)
     try:
-        mode = await s.send_message(payload.message, payload.attachmentIds)
+        if payload.skillNames:
+            mode = await s.send_message(payload.message, payload.attachmentIds, payload.skillNames)
+        else:
+            mode = await s.send_message(payload.message, payload.attachmentIds)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail={"code": "AGENT_ATTACHMENT_INVALID", "message": str(exc)}) from exc
     except DataQueryError as exc:

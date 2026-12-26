@@ -154,12 +154,27 @@ def _v4_data_hub_up(conn: Connection) -> None:
     _create_table_if_missing(conn, "data_source_proposals")
 
 
+def _v5_winmale_skill_meta(conn: Connection) -> None:
+    _create_table_if_missing(conn, "agent_skills")
+    existing_cols = {c["name"] for c in inspect(conn).get_columns("agent_skills")}
+    specs: list[tuple[str, str]] = [
+        ("external_id", "VARCHAR(80) DEFAULT '' NOT NULL"),
+        ("version", "VARCHAR(40) DEFAULT '' NOT NULL"),
+        ("runtime_mode", "VARCHAR(24) DEFAULT '' NOT NULL"),
+    ]
+    for col_name, ddl in specs:
+        if col_name not in existing_cols:
+            conn.exec_driver_sql(f'ALTER TABLE "agent_skills" ADD COLUMN "{col_name}" {ddl}')
+            logger.info("[migrate] agent_skills 补齐列 %s", col_name)
+
+
 # 版本化迁移列表：以后每次改表结构只需在末尾追加一项，例如 (2, "add_card_snapshots", _v2_up)，无需手动改版本号常量。
 MIGRATIONS: list[tuple[int, str, MigrationFn]] = [
     (1, "baseline_schema", _baseline_up),
     (2, "add_agent_skills", _v2_add_agent_skills),
     (3, "add_agent_mcp_servers", _v3_add_agent_mcp_servers),
     (4, "data_hub_whitelist", _v4_data_hub_up),
+    (5, "winmale_skill_meta", _v5_winmale_skill_meta),
 ]
 
 

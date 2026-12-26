@@ -17,6 +17,10 @@ const TOOL_LABELS: Record<string, string> = {
   supplement_datasource_proposal: '补充数据源提案配置',
   list_data_sources: '查询已接入数据源',
   fetch_web_page: '读取网页与接口文档',
+  winmale_skill_guide: '读取赢麻了技能说明',
+  winmale_run_skill: '运行赢麻了云端技能',
+  winmale_discover: '赢麻了能力检索',
+  winmale_xs_eval: '赢麻了 XS 计算',
 };
 
 export function toolLabel(name?: string): string {

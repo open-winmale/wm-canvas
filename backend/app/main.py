@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.api import agent, agent_mcp, agent_proposals, agent_settings, agent_skills, cards, datasources, pages, settings, templates
+from app.api import agent, agent_mcp, agent_proposals, agent_settings, agent_skills, cards, datasources, pages, settings, templates, winmale_skills
 from app.agent.session_manager import get_session_manager
 from app.config import FRONTEND_DIST, SANDBOX_ORIGIN, sandbox_host, sandbox_port
 from app.db.session import SessionLocal, init_db
@@ -32,10 +32,12 @@ async def lifespan(_app: FastAPI):
     seed_initial_data()
     try:
         from app.services.agent_skills_service import sync_builtin_skills
+        from app.services.winmale_skill_service import ensure_master_skill
 
         db = SessionLocal()
         try:
             sync_builtin_skills(db)
+            ensure_master_skill(db)
         finally:
             db.close()
     except Exception:
@@ -133,6 +135,7 @@ app.include_router(agent.router)
 app.include_router(agent_skills.router)
 app.include_router(agent_mcp.router)
 app.include_router(agent_proposals.router)
+app.include_router(winmale_skills.router)
 
 
 if (FRONTEND_DIST / "assets").is_dir():

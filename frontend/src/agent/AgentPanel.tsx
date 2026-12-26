@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, ArrowUp, CheckCircle2, ChevronDown, ChevronRight, FileText, History, Image as ImageIcon, LayoutGrid, Loader2, Paperclip, Plus, Square, SquareMousePointer, Trash2, Wrench, X, XCircle } from 'lucide-react';
+import { AlertTriangle, ArrowUp, CheckCircle2, ChevronDown, ChevronRight, FileText, History, Image as ImageIcon, LayoutGrid, Loader2, Paperclip, Plus, Sparkles, Square, SquareMousePointer, Trash2, Wrench, X, XCircle } from 'lucide-react';
 import { apiDelete, apiGet, apiPut } from '../api/client';
 import type { AgentPublicSettings } from '../settings/AgentSettingsSection';
 import { useUi } from '../context/UiContext';
@@ -14,6 +14,7 @@ import { type ElementChipItem } from './elementPicker';
 import { buildRichPrompt, parseUserMessageSegments } from './elementRefFormat';
 import { clearEditorContent, getChipElementMeta, insertChipIntoEditor, insertTextIntoEditor, isRangeInside, serializeComposerEditor, setEditorPlainText, updateChipNode } from './richComposer';
 import { DatasourceProposalCard } from './DatasourceProposalCard';
+import { extractSkillNamesFromEditor, filterSkillsForSlash, findSlashTrigger, insertSkillChipIntoEditor, skillDisplayLabel, type SkillOption } from './skillSlashMenu';
 
 interface AgentStatus {
   available: boolean;
@@ -73,6 +74,13 @@ export function AgentPanel({
   const inputRef = useRef<HTMLDivElement | null>(null);
   const [attachments, setAttachments] = useState<ComposerAttachment[]>([]);
   const [chipCount, setChipCount] = useState(0);
+  const [skillChips, setSkillChips] = useState<string[]>([]);
+  const [slashOpen, setSlashOpen] = useState(false);
+  const [slashQuery, setSlashQuery] = useState('');
+  const [slashActive, setSlashActive] = useState(0);
+  const slashRangeRef = useRef<Range | null>(null);
+  const slashLastQueryRef = useRef<string | null>(null);
+  const slashDismissKeyRef = useRef<string>('');
   const savedRangeRef = useRef<Range | null>(null);
   const pendingChipQueueRef = useRef<ElementChipItem[]>([]);
   const attachmentsRef = useRef<ComposerAttachment[]>(attachments);
@@ -105,8 +113,22 @@ export function AgentPanel({
     .find((pr) => pr.id === agentSettings?.activeProviderId)?.models
     ?.find((m) => m.id === agentSettings?.activeModel);
   const imageCapable = activeModelSpec?.image === true;
-  const canSend = canSubmitComposer(input, attachments, imageCapable, chipCount);
-  const isEditorEmpty = !input.trim() && chipCount === 0;
+  const canSend = canSubmitComposer(input, attachments, imageCapable, chipCount + skillChips.length);
+  const isEditorEmpty = !input.trim() && chipCount === 0 && skillChips.length === 0;
+
+  const { data: slashSkillsData } = useQuery({
+    queryKey: ['agentSkills'],
+    queryFn: () => apiGet<SkillOption[]>('/api/agent/skills'),
+    enabled: open,
+    staleTime: 15000,
+  });
+  const filteredSlashSkills = filterSkillsForSlash(slashSkillsData || [], slashQuery);
+
+  useEffect(() => {
+    if (!slashOpen) return;
+    const el = document.querySelector('[data-testid="slash-skill-menu"] [data-slash-active="1"]');
+    if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest' });
+  }, [slashActive, slashOpen, slashQuery]);
 
   useEffect(() => {
     setHistoryOpen(false);
@@ -221,6 +243,60 @@ export function AgentPanel({
     const ser = serializeComposerEditor(editor);
     setInput(ser.plainText);
     setChipCount(ser.chips.length);
+    setSkillChips(extractSkillNamesFromEditor(editor));
+  }
+
+  function closeSlashMenu() {
+    setSlashOpen(false);
+    slashRangeRef.current = null;
+    slashLastQueryRef.current = null;
+  }
+
+  function updateSlashMenuFromCaret() {
+    if (composingRef.current) return;
+    const editor = inputRef.current;
+    const sel = window.getSelection();
+    if (!editor || !sel || !sel.rangeCount) { closeSlashMenu(); return; }
+    const r = sel.getRangeAt(0);
+    if (!r.collapsed || !editor.contains(r.startContainer) || r.startContainer.nodeType !== Node.TEXT_NODE) {
+      if (slashOpen) closeSlashMenu();
+      return;
+    }
+    const node = r.startContainer as Text;
+    const before = (node.textContent || '').slice(0, r.startOffset);
+    const match = findSlashTrigger(before);
+    if (!match) {
+      slashDismissKeyRef.current = '';
+      if (slashOpen) closeSlashMenu();
+      return;
+    }
+    if (slashDismissKeyRef.current && slashDismissKeyRef.current === before) return;
+    const delRange = document.createRange();
+    delRange.setStart(node, match.start);
+    delRange.setEnd(node, r.startOffset);
+    slashRangeRef.current = delRange;
+    if (slashLastQueryRef.current !== match.query) {
+      slashLastQueryRef.current = match.query;
+      setSlashActive(0);
+    }
+    setSlashQuery(match.query);
+    setSlashOpen(true);
+  }
+
+  function chooseSlashSkill(skill: SkillOption) {
+    const editor = inputRef.current;
+    if (!editor) return;
+    let range = slashRangeRef.current;
+    try {
+      if (!range || !editor.contains(range.startContainer)) range = null;
+    } catch {
+      range = null;
+    }
+    insertSkillChipIntoEditor(editor, skill.name, skillDisplayLabel(skill), range || undefined);
+    syncEditorState();
+    closeSlashMenu();
+    slashDismissKeyRef.current = '';
+    editor.focus();
   }
 
   function saveCaretRange() {
@@ -236,6 +312,9 @@ export function AgentPanel({
     if (editor) clearEditorContent(editor);
     setInput('');
     setChipCount(0);
+    setSkillChips([]);
+    closeSlashMenu();
+    slashDismissKeyRef.current = '';
     savedRangeRef.current = null;
   }
 
@@ -284,6 +363,14 @@ export function AgentPanel({
 
   function handleEditorClick(e: React.MouseEvent<HTMLDivElement>) {
     const target = e.target as HTMLElement;
+    const skillRemoveBtn = target.closest('[data-skill-remove]');
+    if (skillRemoveBtn) {
+      skillRemoveBtn.closest('[data-skill-chip]')?.remove();
+      syncEditorState();
+      inputRef.current?.focus();
+      return;
+    }
+    if (target.closest('[data-skill-chip]')) return;
     const removeBtn = target.closest('[data-chip-remove]');
     if (removeBtn) {
       const chipNode = removeBtn.closest('[data-chip-id]');
@@ -339,7 +426,9 @@ export function AgentPanel({
   const handleSend = async () => {
     const editor = inputRef.current;
     const ser = editor ? serializeComposerEditor(editor) : { inlineText: input, chips: [], plainText: input };
-    if (!canSubmitComposer(ser.plainText, attachments, imageCapable, ser.chips.length)) return;
+    const selectedSkillNames = extractSkillNamesFromEditor(editor);
+    if (!canSubmitComposer(ser.plainText, attachments, imageCapable, ser.chips.length + selectedSkillNames.length)) return;
+    closeSlashMenu();
     const text = buildRichPrompt(ser.inlineText, ser.chips, {
       pageTitle: document.title,
       pageUrl: window.location.href,
@@ -353,7 +442,7 @@ export function AgentPanel({
     clearEditor();
     setAttachments([]);
     releaseUrls.forEach((u) => URL.revokeObjectURL(u));
-    await sendMessage(text, ids);
+    await sendMessage(text, ids, selectedSkillNames);
   };
 
   const handleStop = async () => {
@@ -670,7 +759,7 @@ export function AgentPanel({
               <div className="relative">
                 {isEditorEmpty && (
                   <div className="pointer-events-none absolute left-3.5 right-3.5 top-3 text-[13px] text-neutral-400 leading-relaxed select-none">
-                    {isStreaming ? '正在生成中，输入追加指令后按 Enter 发送…' : '描述你想做的卡片、页面或调整，可插入元素胶囊…'}
+                    {isStreaming ? '正在生成中，输入追加指令后按 Enter 发送…' : '描述你想做的卡片、页面或调整；输入 / 选择技能，可插入元素胶囊…'}
                   </div>
                 )}
                 <div
@@ -680,16 +769,47 @@ export function AgentPanel({
                   role="textbox"
                   aria-multiline="true"
                   tabIndex={0}
-                  onInput={() => { syncEditorState(); saveCaretRange(); }}
-                  onKeyUp={saveCaretRange}
-                  onMouseUp={saveCaretRange}
-                  onBlur={saveCaretRange}
-                  onClick={handleEditorClick}
-                  onMouseDown={(e) => { if ((e.target as HTMLElement).closest?.('[data-chip-id]')) e.preventDefault(); }}
+                  onInput={() => { syncEditorState(); saveCaretRange(); updateSlashMenuFromCaret(); }}
+                  onKeyUp={() => { saveCaretRange(); updateSlashMenuFromCaret(); }}
+                  onMouseUp={() => { saveCaretRange(); updateSlashMenuFromCaret(); }}
+                  onBlur={() => { saveCaretRange(); window.setTimeout(() => closeSlashMenu(), 150); }}
+                  onClick={(e) => { handleEditorClick(e); updateSlashMenuFromCaret(); }}
+                  onMouseDown={(e) => { if ((e.target as HTMLElement).closest?.('[data-chip-id], [data-skill-chip]')) e.preventDefault(); }}
                   onPaste={handleEditorPaste}
-                  onCompositionStart={() => { composingRef.current = true; }}
-                  onCompositionEnd={() => { composingRef.current = false; }}
+                  onCompositionStart={() => { composingRef.current = true; closeSlashMenu(); }}
+                  onCompositionEnd={() => { composingRef.current = false; updateSlashMenuFromCaret(); }}
                   onKeyDown={(e) => {
+                    if (slashOpen) {
+                      if (e.key === 'ArrowDown') {
+                        e.preventDefault();
+                        if (filteredSlashSkills.length) setSlashActive((prev) => (prev + 1) % filteredSlashSkills.length);
+                        return;
+                      }
+                      if (e.key === 'ArrowUp') {
+                        e.preventDefault();
+                        if (filteredSlashSkills.length) setSlashActive((prev) => (prev - 1 + filteredSlashSkills.length) % filteredSlashSkills.length);
+                        return;
+                      }
+                      if ((e.key === 'Enter' && !e.shiftKey && !composingRef.current && !e.nativeEvent.isComposing) || e.key === 'Tab') {
+                        e.preventDefault();
+                        const chosen = filteredSlashSkills[Math.min(slashActive, filteredSlashSkills.length - 1)];
+                        if (chosen) chooseSlashSkill(chosen);
+                        else closeSlashMenu();
+                        return;
+                      }
+                      if (e.key === 'Escape') {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        const editor = inputRef.current;
+                        const sel = window.getSelection();
+                        if (editor && sel && sel.rangeCount) {
+                          const r = sel.getRangeAt(0);
+                          if (r.startContainer.nodeType === Node.TEXT_NODE) slashDismissKeyRef.current = (r.startContainer.textContent || '').slice(0, r.startOffset);
+                        }
+                        closeSlashMenu();
+                        return;
+                      }
+                    }
                     if (e.key === 'Enter' && !e.shiftKey && !composingRef.current && !e.nativeEvent.isComposing) {
                       e.preventDefault();
                       handleSend();
@@ -698,6 +818,45 @@ export function AgentPanel({
                   data-testid="agent-input"
                   className="relative w-full min-h-[64px] max-h-[160px] overflow-y-auto px-3.5 pt-3 pb-1.5 text-[13px] bg-transparent outline-none leading-relaxed break-words whitespace-pre-wrap"
                 />
+                {slashOpen && (
+                  <div
+                    className="absolute bottom-full left-0 right-0 mb-2 max-h-64 overflow-y-auto rounded-xl bg-white shadow-xl border border-neutral-200 p-1.5 z-50"
+                    data-testid="slash-skill-menu"
+                    onMouseDown={(e) => e.preventDefault()}
+                  >
+                    <div className="px-2.5 py-1.5 text-[11px] text-neutral-400 flex items-center justify-between border-b border-neutral-100 mb-1">
+                      <span className="font-medium text-neutral-600">选择要指定的技能（↑↓ 切换，Enter 插入）</span>
+                      <span>{slashQuery ? `筛选：/${slashQuery}` : '输入关键字过滤'}</span>
+                    </div>
+                    {filteredSlashSkills.length === 0 ? (
+                      <div className="px-3 py-4 text-xs text-neutral-400 text-center">没有匹配的已启用技能（可在「设置 → Skill 技能」开启）</div>
+                    ) : (
+                      filteredSlashSkills.map((s, idx) => {
+                        const active = idx === Math.min(slashActive, filteredSlashSkills.length - 1);
+                        return (
+                          <button
+                            key={s.name}
+                            type="button"
+                            onClick={() => chooseSlashSkill(s)}
+                            onMouseEnter={() => setSlashActive(idx)}
+                            data-slash-active={active ? '1' : undefined}
+                            data-testid={`slash-skill-item-${s.name}`}
+                            className={`w-full text-left px-2.5 py-2 rounded-lg flex items-start gap-2.5 cursor-pointer ${active ? 'bg-violet-50 text-violet-900' : 'text-neutral-700 hover:bg-neutral-50'}`}
+                          >
+                            <Sparkles size={14} className={`mt-0.5 shrink-0 ${active ? 'text-violet-600' : 'text-neutral-400'}`} />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-medium truncate">{skillDisplayLabel(s)}</span>
+                                <span className="text-[10px] font-mono text-neutral-400 shrink-0">{s.name}</span>
+                              </div>
+                              {s.description && <div className="text-[11px] text-neutral-500 truncate mt-0.5">{s.description}</div>}
+                            </div>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
               </div>
               <div className="flex items-center justify-between px-2.5 pb-2.5 pt-0.5 gap-2">
                 <div className="flex items-center gap-1 min-w-0">
@@ -904,6 +1063,15 @@ function ItemView({ item, isLast, isStreaming }: { item: AgentItem; isLast: bool
                   <span className="truncate max-w-[220px]">{a.name}</span>
                   <span className="text-white/50 shrink-0">{formatBytes(a.size)}</span>
                 </a>
+              ))}
+            </div>
+          )}
+          {item.skills && item.skills.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {item.skills.map((s) => (
+                <span key={s.name} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-violet-500/25 border border-violet-300/30 text-violet-100 text-[11px] font-medium">
+                  <Sparkles size={10} /> {skillDisplayLabel(s.name)}
+                </span>
               ))}
             </div>
           )}

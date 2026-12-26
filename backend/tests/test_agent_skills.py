@@ -32,9 +32,10 @@ def test_builtin_skills_catalog_and_activation(skill_client):
     r = c.get("/api/agent/skills")
     assert r.status_code == 200
     items = r.json()
+    craft_names = {"wmcanvas-card-craft", "wmshare-data-playbook", "dashboard-layout-sop"}
     names = {it["name"] for it in items}
-    assert {"wmcanvas-card-craft", "wmshare-data-playbook", "dashboard-layout-sop"}.issubset(names)
-    assert all(it["source"] == "builtin" and it["enabled"] for it in items if it["name"] in names)
+    assert craft_names.issubset(names)
+    assert all(it["source"] == "builtin" and it["enabled"] for it in items if it["name"] in craft_names)
 
     cat = c.get("/api/agent/skills/runtime/catalog").json()
     cat_names = {s["name"] for s in cat["skills"]}
@@ -163,3 +164,29 @@ def test_v1_database_migrates_to_latest_with_skill_and_mcp_tables(tmp_path):
             assert conn.exec_driver_sql("SELECT COUNT(*) FROM agent_skills").scalar_one() == 0
     finally:
         eng.dispose()
+
+
+
+def test_selected_skill_context_preload_and_schema(client):
+    from pydantic import ValidationError
+
+    from app.agent.session_manager import build_selected_skills_context
+    from app.schemas.domain import AgentMessageCreate
+
+    c, TestingSession = client
+    # 触发 master 技能入库
+    c.get("/api/agent/skills")
+
+    block, metas = build_selected_skills_context(TestingSession, ["wmcanvas-card-craft", "wm-skillhub", "wmcanvas-card-craft"])
+    assert block.startswith("<user_requested_skills>")
+    assert block.count('<skill_content name="wmcanvas-card-craft">') == 1
+    assert "WinMale" in block or "winmale_official_master" in block
+    assert [m["name"] for m in metas] == ["wmcanvas-card-craft", "wm-skillhub"]
+
+    with pytest.raises(ValueError):
+        build_selected_skills_context(TestingSession, ["not-existing-skill"])
+
+    ok_msg = AgentMessageCreate(message="", attachmentIds=[], skillNames=["wm-skillhub"])
+    assert ok_msg.skillNames == ["wm-skillhub"]
+    with pytest.raises(ValidationError):
+        AgentMessageCreate(message="", attachmentIds=[], skillNames=[])

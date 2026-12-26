@@ -38,6 +38,44 @@ WRITE_TOOLS = {
 }
 
 
+def build_selected_skills_context(db_session_factory, skill_names: list[str] | None) -> tuple[str, list[dict[str, str]]]:
+    from app.services import agent_skills_service
+
+    clean: list[str] = []
+    for raw in skill_names or []:
+        name = str(raw or "").strip()
+        if name and name not in clean:
+            clean.append(name)
+    clean = clean[:6]
+    if not clean:
+        return "", []
+
+    blocks: list[str] = []
+    metas: list[dict[str, str]] = []
+    db = db_session_factory()
+    try:
+        for name in clean:
+            try:
+                res = agent_skills_service.activate_skill_for_runtime(db, name)
+            except LookupError:
+                raise ValueError(f"指定的技能「{name}」不存在或尚未启用")
+            except PermissionError:
+                raise ValueError(f"指定的技能「{name}」已被停用，请先在「设置 → Skill 技能」开启")
+            blocks.append(str(res.get("text") or ""))
+            metas.append({"name": name})
+    finally:
+        db.close()
+
+    wrapped = (
+        "<user_requested_skills>\n"
+        "用户在本条消息中通过输入框 / 菜单显式指定本轮使用以下技能。技能正文已预加载在下方，"
+        "请直接严格遵循这些规范执行用户任务（无需再重复调用 activate_skill 激活同名技能）：\n"
+        + "\n\n".join(blocks)
+        + "\n</user_requested_skills>"
+    )
+    return wrapped, metas
+
+
 def _summarize_args(args: Any, limit: int = 240) -> str:
     if args is None:
         return ""
@@ -146,13 +184,15 @@ class PiSession:
         except Exception:
             pass
 
-    def _append_user_item(self, text: str, attachments_meta: list[dict[str, Any]] | None = None) -> None:
+    def _append_user_item(self, text: str, attachments_meta: list[dict[str, Any]] | None = None, skills_meta: list[dict[str, str]] | None = None) -> None:
         item: dict[str, Any] = {"id": f"u-{uuid.uuid4().hex[:10]}", "role": "user", "text": text}
         if attachments_meta:
             item["attachments"] = attachments_meta
+        if skills_meta:
+            item["skills"] = skills_meta
         self.items.append(item)
         if not self.title or self.title == "新对话":
-            title_src = text.strip() or (attachments_meta[0]["name"] if attachments_meta else "")
+            title_src = text.strip() or (skills_meta[0]["name"] if skills_meta else "") or (attachments_meta[0]["name"] if attachments_meta else "")
             if title_src:
                 clean = " ".join(title_src.split())
                 self.title = clean[:34] + ("…" if len(clean) > 34 else "")
@@ -560,11 +600,12 @@ class PiSession:
         finally:
             db.close()
 
-    async def send_message(self, text: str, attachment_ids: list[str] | None = None) -> str:
+    async def send_message(self, text: str, attachment_ids: list[str] | None = None, skill_names: list[str] | None = None) -> str:
         text = (text or "").strip()
         attachment_ids = list(attachment_ids or [])
-        if not text and not attachment_ids:
-            raise ValueError("消息与附件不能同时为空")
+        skill_names = [str(s).strip() for s in (skill_names or []) if str(s).strip()][:6]
+        if not text and not attachment_ids and not skill_names:
+            raise ValueError("消息、技能与附件不能同时为空")
         if len(attachment_ids) > 8:
             raise ValueError("单条消息附件不能超过 8 个")
 
@@ -574,8 +615,9 @@ class PiSession:
         if attachment_ids:
             images, file_ctx, attachments_meta = await run_in_threadpool(self._prepare_attachment_payload, attachment_ids)
 
-        rpc_text = text or "请查看并分析我上传的附件。"
-        rpc_message = rpc_text + ("\n\n" + file_ctx if file_ctx else "")
+        skills_ctx, skills_meta = await run_in_threadpool(build_selected_skills_context, self.manager.db_session_factory, skill_names)
+        rpc_text = text or ("请按照指定技能的规范协助我处理当前看板任务。" if skills_ctx else "请查看并分析我上传的附件。")
+        rpc_message = ((skills_ctx + "\n\n") if skills_ctx else "") + rpc_text + (("\n\n" + file_ctx) if file_ctx else "")
 
         async with self._lock:
             needs_relaunch = (
@@ -593,7 +635,7 @@ class PiSession:
             if self.is_streaming:
                 cmd["streamingBehavior"] = "steer"
             await self._send_rpc(cmd, timeout=30.0)
-            self._append_user_item(text, attachments_meta)
+            self._append_user_item(text, attachments_meta, skills_meta)
             return "steer" if "streamingBehavior" in cmd else "started"
 
     async def abort(self) -> None:

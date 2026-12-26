@@ -283,9 +283,11 @@ class AgentSessionCreate(APIModel):
 class AgentMessageCreate(APIModel):
     message: str = Field(default="", max_length=32000)
     attachmentIds: list[str] = Field(default_factory=list, max_length=8)
+    skillNames: list[str] = Field(default_factory=list, max_length=6)
 
     @model_validator(mode="after")
     def check_not_empty(self):
-        if not self.message.strip() and not self.attachmentIds:
-            raise ValueError("消息与附件不能同时为空")
+        clean_skills = [s for s in self.skillNames if str(s).strip()]
+        if not self.message.strip() and not self.attachmentIds and not clean_skills:
+            raise ValueError("消息、技能与附件不能同时为空")
         return self

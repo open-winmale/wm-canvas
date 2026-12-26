@@ -9,9 +9,10 @@ interface SkillItem {
   id: string;
   name: string;
   description: string;
-  source: 'builtin' | 'imported' | 'custom';
+  source: 'builtin' | 'imported' | 'custom' | 'winmale';
   enabled: boolean;
   resourceCount: number;
+  version?: string;
 }
 
 interface SkillDetail extends SkillItem {
@@ -20,6 +21,7 @@ interface SkillDetail extends SkillItem {
 }
 
 const SOURCE_LABEL: Record<string, { text: string; cls: string }> = {
+  winmale: { text: 'WinMale 官方内置', cls: 'bg-neutral-900 text-white border-neutral-900' },
   builtin: { text: '内置', cls: 'bg-neutral-100 text-neutral-700 border-neutral-200' },
   imported: { text: '导入', cls: 'bg-sky-50 text-sky-700 border-sky-200' },
   custom: { text: '自建', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
@@ -140,6 +142,14 @@ export function SkillsSection({ active }: { active: boolean }) {
     }
   };
 
+  const sortedData = data
+    ? [...data].sort((a, b) => {
+        if (a.source === 'winmale' && b.source !== 'winmale') return -1;
+        if (a.source !== 'winmale' && b.source === 'winmale') return 1;
+        return 0;
+      })
+    : [];
+
   return (
     <div className="p-6 space-y-4">
       <div className="rounded-xl bg-neutral-50 border border-neutral-200/80 p-3.5 text-xs text-neutral-600 space-y-1.5 leading-relaxed">
@@ -184,7 +194,7 @@ export function SkillsSection({ active }: { active: boolean }) {
         <div className="text-xs text-neutral-500 py-10 text-center">加载技能列表…</div>
       ) : (
         <div className="space-y-2.5" data-testid="skill-list">
-          {(data || []).map((item) => {
+          {sortedData.map((item) => {
             const src = SOURCE_LABEL[item.source] || SOURCE_LABEL.custom;
             const isOpen = expandedId === item.id;
             return (
@@ -198,15 +208,18 @@ export function SkillsSection({ active }: { active: boolean }) {
                       {item.resourceCount > 0 && <span className="text-[10px] text-neutral-500">{item.resourceCount} 个参考文件</span>}
                     </div>
                     <p className="text-[11px] text-neutral-600 mt-1 leading-relaxed line-clamp-2">{item.description}</p>
+                    {item.source === 'winmale' && (
+                      <p className="text-[10px] text-neutral-500 mt-1">总开关管理全部云端投研子技能与角色包（自动跟随 WinMale 官方最新版本，无需单独安装升级）；停用后 Agent 不再加载该技能且执行接口同步关闭。</p>
+                    )}
                     <div className="flex items-center gap-3 mt-2">
                       <button
                         type="button"
                         onClick={() => toggleExpand(item)}
                         className="text-[11px] text-neutral-600 hover:text-neutral-900 flex items-center gap-0.5 cursor-pointer"
                       >
-                        {isOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />} {isOpen ? '收起内容' : '查看 SKILL.md'}
+                        {isOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />} {isOpen ? '收起内容' : item.source === 'winmale' ? '查看总技能说明' : '查看 SKILL.md'}
                       </button>
-                      {item.source !== 'builtin' && (
+                      {item.source !== 'builtin' && item.source !== 'winmale' && (
                         <button
                           type="button"
                           onClick={() => setDeleteTarget(item)}
