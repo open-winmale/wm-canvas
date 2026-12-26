@@ -5,6 +5,7 @@ import { apiDelete, apiGet, apiPatch, apiPost } from '../api/client';
 import { ConfirmDialog } from '../components/Modal';
 import { useToast } from '../components/Toast';
 import { buildSecretPayload, type CustomSecretRow } from './authSecretForm';
+import { AiConfigFromTextButton } from '../settings/AiConfigFromTextButton';
 
 interface DataSourceItem {
   id: string;
@@ -389,7 +390,8 @@ export function DataSourcesSection() {
         </p>
       </div>
 
-      <div className="flex justify-end">
+      <div className="flex justify-end gap-2">
+        <AiConfigFromTextButton mode="custom" className="px-3 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50/70 text-indigo-800 hover:bg-indigo-100 text-xs font-medium flex items-center gap-1.5 cursor-pointer" />
         <button type="button" onClick={openCreateSrc} data-testid="ds-create-btn" className="px-3 py-1.5 rounded-lg bg-neutral-900 text-white text-xs font-medium flex items-center gap-1 cursor-pointer">
           <Plus size={12} /> 新建数据源连接
         </button>

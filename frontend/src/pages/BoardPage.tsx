@@ -49,6 +49,29 @@ export function BoardPage() {
   const [aiPromptRequest, setAiPromptRequest] = useState<{ text: string; nonce: number } | null>(null);
 
   useEffect(() => {
+    try {
+      const raw = window.sessionStorage.getItem('wm_pending_agent_prompt');
+      if (raw) {
+        window.sessionStorage.removeItem('wm_pending_agent_prompt');
+        const parsed = JSON.parse(raw);
+        const text = String(parsed?.text || '').trim();
+        if (text) {
+          window.setTimeout(() => {
+            window.dispatchEvent(new Event('wm:agent-open-panel'));
+            if (parsed.kind === 'draft') {
+              window.dispatchEvent(new CustomEvent('wm:agent-draft', { detail: { text } }));
+            } else {
+              window.dispatchEvent(new CustomEvent('wm:agent-auto-prompt', { detail: { text } }));
+            }
+          }, 150);
+        }
+      }
+    } catch {
+      // 忽略一次性缓存解析异常
+    }
+  }, []);
+
+  useEffect(() => {
     const onAutoPrompt = (ev: Event) => {
       const text = (ev as CustomEvent<{ text?: string }>).detail?.text?.trim();
       if (!text) return;

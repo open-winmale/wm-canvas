@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, ExternalLink, Eye, EyeOff, KeyRound, PlugZap, Save } from 'lucide-react';
 import { apiGet, apiPost, apiPut } from '../api/client';
 import { useToast } from '../components/Toast';
+import { AiConfigFromTextButton } from './AiConfigFromTextButton';
 
 interface WmPublicSettings {
   baseUrl: string;
@@ -177,7 +178,8 @@ export function WmshareSourceSection({ active }: { active: boolean }) {
         </div>
       )}
 
-      <div className="flex justify-end gap-2 pt-2 border-t border-neutral-100">
+      <div className="flex justify-end flex-wrap gap-2 pt-2 border-t border-neutral-100">
+        <AiConfigFromTextButton mode="wmshare" />
         <button
           type="button"
           disabled={testing}
