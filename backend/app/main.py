@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.api import agent, agent_mcp, agent_settings, agent_skills, cards, datasources, pages, settings, templates
+from app.api import agent, agent_mcp, agent_proposals, agent_settings, agent_skills, cards, datasources, pages, settings, templates
 from app.agent.session_manager import get_session_manager
 from app.config import FRONTEND_DIST, SANDBOX_ORIGIN, sandbox_host, sandbox_port
 from app.db.session import SessionLocal, init_db
@@ -132,6 +132,7 @@ app.include_router(agent_settings.router)
 app.include_router(agent.router)
 app.include_router(agent_skills.router)
 app.include_router(agent_mcp.router)
+app.include_router(agent_proposals.router)
 
 
 if (FRONTEND_DIST / "assets").is_dir():

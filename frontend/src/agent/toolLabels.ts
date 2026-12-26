@@ -12,6 +12,11 @@ const TOOL_LABELS: Record<string, string> = {
   save_as_template: '另存为模板',
   activate_skill: '加载扩展技能',
   read_skill_resource: '读取技能参考资料',
+  probe_http_sample: '试取候选接口样本',
+  propose_datasource: '发起数据源配置申请',
+  supplement_datasource_proposal: '补充数据源提案配置',
+  list_data_sources: '查询已接入数据源',
+  fetch_web_page: '读取网页与接口文档',
 };
 
 export function toolLabel(name?: string): string {

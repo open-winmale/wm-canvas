@@ -13,6 +13,7 @@ import { isElementPickerActive, openElementChipEditor, subscribeElementPickerAct
 import { type ElementChipItem } from './elementPicker';
 import { buildRichPrompt, parseUserMessageSegments } from './elementRefFormat';
 import { clearEditorContent, getChipElementMeta, insertChipIntoEditor, insertTextIntoEditor, isRangeInside, serializeComposerEditor, setEditorPlainText, updateChipNode } from './richComposer';
+import { DatasourceProposalCard } from './DatasourceProposalCard';
 
 interface AgentStatus {
   available: boolean;
@@ -875,6 +876,10 @@ function UserMessageContent({ text }: { text: string }) {
 }
 
 function ItemView({ item, isLast, isStreaming }: { item: AgentItem; isLast: boolean; isStreaming: boolean }) {
+  if (item.role === 'proposal' && item.proposal) {
+    return <DatasourceProposalCard data={item.proposal} />;
+  }
+
   if (item.role === 'user') {
     const atts = item.attachments || [];
     const images = atts.filter((a) => a.kind === 'image');

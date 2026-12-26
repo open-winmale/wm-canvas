@@ -149,7 +149,7 @@ export default function (pi: ExtensionAPI) {
     name: "search_data_interfaces",
     label: "检索 wmshare 数据接口",
     promptSnippet: "搜索可用的 wmshare 行情/财务/板块/宏观等数据接口",
-    description: "按中文或英文关键词检索 wmshare 数据接口目录。返回接口 operation 名称、模式 mode(api/catalog)、中文名与必填参数提示。设计数据卡片前先调用它找接口。",
+    description: "按中文或英文关键词检索 wmshare 数据接口目录以及已接入白名单的自定义数据源接口。返回接口 operation、sourceType、自定义源的 sourceId、模式 mode、中文名与参数提示。设计数据卡片前先调用它找接口。",
     parameters: Type.Object({
       keyword: Type.String({ description: "搜索关键词，如 日K、行情快照、涨跌家数、财务指标、板块资金流" }),
       mode: Type.Optional(Type.String({ description: "检索模式：all（默认，全部）、api（友好接口）或 catalog（目录函数）" })),
@@ -160,7 +160,10 @@ export default function (pi: ExtensionAPI) {
       const limit = Math.min(Math.max(params.limit || 20, 1), 50);
       const res = await callApi(`/api/data/catalog?q=${encodeURIComponent(params.keyword)}&limit=${limit}&mode=${mode}`, "GET", undefined, signal);
       const list = (Array.isArray(res) ? res : []).map((it: any) => ({
-        operation: it.target || it.operation,
+        operation: it.operation || it.target,
+        sourceType: it.sourceType || "wmshare",
+        sourceId: it.sourceId || undefined,
+        sourceName: it.sourceName || undefined,
         mode: it.mode,
         kind: it.kind,
         cn: it.cn,
@@ -175,21 +178,29 @@ export default function (pi: ExtensionAPI) {
   pi.registerTool({
     name: "get_interface_contract",
     label: "查看数据接口参数契约",
-    promptSnippet: "查询某个 wmshare 接口的参数定义（名称/类型/必填/默认值）",
-    description: "查询指定 wmshare 接口的精确参数列表、类型、是否必填和默认值。写 defaultBindings 前用它核对参数名。",
+    promptSnippet: "查询 wmshare 或已接入自定义源接口的参数契约与绑定模板",
+    description: "查询接口的精确参数列表、类型、是否必填、默认值，以及可直接参考的 exampleQuery / exampleDefaultParams。自定义数据源接口必须同时传 sourceId（来自 search_data_interfaces 或 list_data_sources）。",
     parameters: Type.Object({
-      operation: Type.String({ description: "接口 operation 名称，如 kline.bars" }),
-      mode: Type.Optional(Type.String({ description: "接口模式：api（默认）或 catalog" })),
+      operation: Type.String({ description: "接口 operation 名称，如 kline.bars 或自定义接口标识" }),
+      mode: Type.Optional(Type.String({ description: "接口模式：wmshare 用 api（默认）或 catalog；自定义源忽略此参数" })),
+      sourceId: Type.Optional(Type.String({ description: "自定义数据源 ID（自定义 HTTP 接口必填；内置 wmshare 不传）" })),
     }),
     async execute(_id, params, signal) {
       const mode = params.mode || "api";
-      const res = await callApi(`/api/data/contract?operation=${encodeURIComponent(params.operation)}&mode=${mode}`, "GET", undefined, signal);
+      let url = `/api/data/contract?operation=${encodeURIComponent(params.operation)}&mode=${mode}`;
+      if (params.sourceId) url += `&sourceId=${encodeURIComponent(params.sourceId)}`;
+      const res = await callApi(url, "GET", undefined, signal);
       return okResult({
         operation: res.operation || params.operation,
+        sourceType: res.sourceType || "wmshare",
+        sourceId: res.sourceId,
         mode: res.mode || mode,
-        cn: res.cn,
+        cn: res.cn || res.label,
         description: res.description,
         parameters: res.parameters || [],
+        shapeHint: res.shapeHint,
+        exampleQuery: res.exampleQuery,
+        exampleDefaultParams: res.exampleDefaultParams,
       });
     },
   });
@@ -198,12 +209,13 @@ export default function (pi: ExtensionAPI) {
     name: "preview_data",
     label: "试取数据验证返回结构",
     promptSnippet: "用 QuerySpec 试取真实数据，查看 shape、列名和样本行",
-    description: "试取一次真实 wmshare 数据，返回 DataEnvelope 的 shape、columns、前 5 行样本数据与 meta 单位信息。写卡片前必须先试取确认字段名（如 percent 为小数、rows 在 envelope.rows 下）。",
+    description: "试取一次真实接口数据（支持内置 wmshare 与已批准自定义数据源），返回 DataEnvelope 的 shape、columns、样本数据与 meta。自定义源在 query 里传 {sourceType:'http', sourceId:'<源ID>', operation:'<接口标识>', args:{...}}。",
     parameters: Type.Object({
       query: Type.Object({
-        sourceType: Type.Optional(Type.String({ description: "默认 wmshare" })),
-        mode: Type.Optional(Type.String({ description: "接口模式：api（默认）或 catalog" })),
-        operation: Type.String({ description: "接口 operation 名" }),
+        sourceType: Type.Optional(Type.String({ description: "wmshare（默认）或 http / static（自定义源）" })),
+        sourceId: Type.Optional(Type.String({ description: "自定义数据源 ID（自定义源必填）" })),
+        mode: Type.Optional(Type.String({ description: "接口模式：api（默认）或 catalog（wmshare 用）" })),
+        operation: Type.String({ description: "接口 operation 名或自定义接口 operation_key" }),
         args: Type.Optional(FreeDict),
       }),
     }),

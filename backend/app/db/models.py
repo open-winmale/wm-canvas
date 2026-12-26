@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, ForeignKey, Index, Integer, JSON, String, Text
+from sqlalchemy import Boolean, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.session import Base
@@ -129,6 +129,56 @@ class DataSource(Base, TimestampMixin):
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     config_json: Mapped[dict] = mapped_column(JSON, default=dict)
     secret_encrypted: Mapped[str] = mapped_column(Text, default="")
+    slug: Mapped[str] = mapped_column(String(80), default="")
+    base_url: Mapped[str] = mapped_column(String(1000), default="")
+    auth_type: Mapped[str] = mapped_column(String(32), default="none")
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    origin: Mapped[str] = mapped_column(String(16), default="manual")
+    security_json: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class DataOperation(Base, TimestampMixin):
+    __tablename__ = "data_operations"
+    __table_args__ = (
+        UniqueConstraint("source_id", "operation_key", name="uq_data_operations_source_op"),
+        Index("ix_data_operations_source_id", "source_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_id)
+    source_id: Mapped[str] = mapped_column(String(64), ForeignKey("data_sources.id", ondelete="CASCADE"), nullable=False)
+    operation_key: Mapped[str] = mapped_column(String(120), nullable=False)
+    label: Mapped[str] = mapped_column(String(200), default="")
+    description: Mapped[str] = mapped_column(Text, default="")
+    method: Mapped[str] = mapped_column(String(10), default="GET")
+    path: Mapped[str] = mapped_column(String(1000), default="")
+    request_template_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    params_schema_json: Mapped[list] = mapped_column(JSON, default=list)
+    response_mapping_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    default_cache_ttl_sec: Mapped[int] = mapped_column(Integer, default=60)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    last_test_status: Mapped[str] = mapped_column(String(20), default="")
+    last_test_at: Mapped[str] = mapped_column(String(40), default="")
+    last_test_summary: Mapped[str] = mapped_column(Text, default="")
+
+
+class DataSourceProposal(Base, TimestampMixin):
+    __tablename__ = "data_source_proposals"
+    __table_args__ = (
+        Index("ix_datasource_proposals_session_id", "session_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_id)
+    session_id: Mapped[str] = mapped_column(String(64), default="")
+    page_id: Mapped[str] = mapped_column(String(64), default="")
+    target: Mapped[str] = mapped_column(String(32), default="custom")
+    status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    draft_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    secret_encrypted: Mapped[str] = mapped_column(Text, default="")
+    secret_filled_json: Mapped[list] = mapped_column(JSON, default=list)
+    test_report_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    applied_source_id: Mapped[str] = mapped_column(String(64), default="")
+    decision_note: Mapped[str] = mapped_column(Text, default="")
 
 
 class AgentSkill(Base, TimestampMixin):

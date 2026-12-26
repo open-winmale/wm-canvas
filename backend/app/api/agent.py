@@ -19,6 +19,19 @@ from app.services.datasources.base import DataQueryError
 router = APIRouter(prefix="/api/agent", tags=["agent"])
 
 
+@router.post("/web-fetch")
+async def web_fetch_page(payload: dict):
+    from app.services.web_fetch_service import fetch_web_page
+
+    url = str(payload.get("url") or "").strip()
+    offset = int(payload.get("offset") or 0)
+    max_chars = int(payload.get("maxChars") or 12000)
+    try:
+        return await run_in_threadpool(fetch_web_page, url, offset, max_chars)
+    except DataQueryError as exc:
+        raise HTTPException(status_code=exc.status_code, detail={"code": exc.code, "message": exc.message, "hint": exc.hint}) from exc
+
+
 @router.get("/status")
 def agent_status(db: Session = Depends(get_db)):
     settings = get_public_settings(db)

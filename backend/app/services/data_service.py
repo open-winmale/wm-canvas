@@ -9,14 +9,17 @@ from copy import deepcopy
 from datetime import datetime, timezone
 from typing import Any
 
+from sqlalchemy import select
 from starlette.concurrency import run_in_threadpool
 
 from app.config import get_fernet
-from app.db.models import DataSource
+from app.db.models import DataOperation, DataSource
 from app.db.session import SessionLocal
 from app.schemas.domain import DataQueryRequest, QuerySpec
 from app.services.datasources.base import DataQueryError
-from app.services.datasources.http_static_adapters import execute_http, execute_static
+from app.services.datasources.connector import CONNECTOR_REGISTRY
+from app.services.datasources.http_whitelist import op_row_to_spec
+from app.services.datasources.param_validator import validate_and_coerce_args
 from app.services.datasources.wmshare_adapter import execute_wmshare, infer_shape
 from app.services.transforms import build_envelope
 
@@ -81,49 +84,113 @@ def default_ttl(operation: str, source_type: str) -> int:
     return 60
 
 
-def _load_datasource(source_id: str) -> tuple[dict[str, Any], dict[str, Any]]:
+def _load_datasource_bundle(source_id: str) -> dict[str, Any]:
     db = SessionLocal()
     try:
         row = db.get(DataSource, source_id)
         if row is None:
-            raise DataQueryError(f"数据源 {source_id} 不存在", status_code=404, code="datasource_not_found")
+            raise DataQueryError(f"数据源 {source_id} 不存在或已被删除", status_code=404, code="datasource_not_found")
         secret: dict[str, Any] = {}
         if row.secret_encrypted:
             try:
                 secret = json.loads(get_fernet().decrypt(row.secret_encrypted.encode("utf-8")).decode("utf-8"))
             except Exception as exc:
                 raise DataQueryError("数据源密钥解密失败", status_code=500, code="secret_decrypt_failed") from exc
-        return dict(row.config_json or {}), secret
+        cfg = dict(row.config_json or {})
+        base_url = row.base_url or str(cfg.get("url") or cfg.get("baseUrl") or "")
+        if base_url:
+            cfg["url"] = base_url
+        cfg["sourceId"] = row.id
+        return {
+            "id": row.id,
+            "type": row.type or "http",
+            "name": row.name,
+            "enabled": row.enabled is not False,
+            "authType": row.auth_type or "none",
+            "security": dict(row.security_json or {}),
+            "config": cfg,
+            "secret": secret,
+        }
     finally:
         db.close()
 
 
-def _execute_sync(spec: QuerySpec, resolved_args: dict[str, Any]) -> dict[str, Any]:
+def _load_operation_row(source_id: str, operation: str) -> DataOperation | None:
+    db = SessionLocal()
+    try:
+        stmt = select(DataOperation).where(DataOperation.source_id == source_id, DataOperation.operation_key == operation)
+        row = db.scalars(stmt).first()
+        if row is not None:
+            db.expunge(row)
+        return row
+    finally:
+        db.close()
+
+
+def _execute_sync(spec: QuerySpec, resolved_args: dict[str, Any]) -> tuple[dict[str, Any], int, int]:
     t0 = time.perf_counter()
     fetched_at = datetime.now(timezone.utc).isoformat()
     source_type = (spec.sourceType or "wmshare").lower()
+
     if source_type == "wmshare" and not spec.sourceId:
         value, meta = execute_wmshare(spec.operation, resolved_args, mode=spec.mode or "api", market=spec.market)
-        shape = infer_shape(value)
-    else:
-        cfg, secret = _load_datasource(spec.sourceId) if spec.sourceId else ({}, {})
-        if source_type == "http" or cfg.get("kind") == "http":
-            value, meta = execute_http(cfg, secret, resolved_args)
-            shape = infer_shape(value)
-        elif source_type == "static" or cfg.get("kind") == "static" or not spec.sourceId:
-            value, meta = execute_static(cfg, resolved_args)
-            shape = infer_shape(value)
-        else:
-            value, meta = execute_http(cfg, secret, resolved_args)
-            shape = infer_shape(value)
+        meta = {**meta, "fetchedAt": fetched_at, "durationMs": int((time.perf_counter() - t0) * 1000), "cached": False}
+        return build_envelope(value, infer_shape(value), meta, spec.transforms), default_ttl(spec.operation, source_type), 1
 
-    meta = {
-        **meta,
-        "fetchedAt": fetched_at,
-        "durationMs": int((time.perf_counter() - t0) * 1000),
-        "cached": False,
-    }
-    return build_envelope(value, shape, meta, spec.transforms)
+    if not spec.sourceId:
+        raise DataQueryError(
+            "非内置 wmshare 查询必须绑定已审批数据源（需指定 sourceId）",
+            status_code=400,
+            code="source_id_required",
+            hint="如果你是想调研尚未注册的候选接口 URL，请改用 probe_http_sample 工具试取；正式卡片绑定必须经过数据源提案审批拿到 sourceId。",
+        )
+
+    ds = _load_datasource_bundle(spec.sourceId)
+    if not ds["enabled"]:
+        raise DataQueryError(f"数据源「{ds['name']}」已被停用，请在设置中启用后再使用", status_code=400, code="datasource_disabled")
+
+    if ds["type"] == "wmshare":
+        env = CONNECTOR_REGISTRY["wmshare"].execute(
+            source_cfg=ds["config"], secret=ds["secret"], operation=spec.operation, mode=spec.mode or "api",
+            args=resolved_args, transforms=spec.transforms, market=spec.market,
+        )
+        env["meta"]["fetchedAt"] = fetched_at
+        env["meta"]["durationMs"] = int((time.perf_counter() - t0) * 1000)
+        env["meta"]["cached"] = False
+        return env, default_ttl(spec.operation, source_type), 1
+
+    min_ttl = max(1, int(ds["security"].get("minCacheTtlSec") or 0))
+
+    if ds["type"] == "http":
+        op_row = _load_operation_row(ds["id"], spec.operation)
+        if op_row is None or not op_row.enabled:
+            raise DataQueryError(
+                f"接口 {spec.operation} 未在数据源「{ds['name']}」的接口白名单中开放，或已被停用",
+                status_code=400,
+                code="operation_not_whitelisted",
+                hint="请检查接口名称拼写，或在「设置 → 自定义数据源」中启用该接口",
+            )
+        clean_args = validate_and_coerce_args(op_row.params_schema_json, resolved_args)
+        op_spec = op_row_to_spec(op_row)
+        env = CONNECTOR_REGISTRY["http"].execute(
+            source_cfg=ds["config"], secret=ds["secret"], operation=spec.operation, mode="api",
+            args=clean_args, transforms=spec.transforms, market=spec.market,
+            op_spec=op_spec, auth_type=ds["authType"], security=ds["security"],
+        )
+        default_ttl_sec = op_row.default_cache_ttl_sec or 60
+    elif ds["type"] == "static":
+        env = CONNECTOR_REGISTRY["static"].execute(
+            source_cfg=ds["config"], secret=ds["secret"], operation=spec.operation, mode="api",
+            args=resolved_args, transforms=spec.transforms, market=spec.market,
+        )
+        default_ttl_sec = 300
+    else:
+        raise DataQueryError(f"暂不支持的数据源类型：{ds['type']}", status_code=400, code="unsupported_source_type")
+
+    env["meta"]["fetchedAt"] = fetched_at
+    env["meta"]["durationMs"] = int((time.perf_counter() - t0) * 1000)
+    env["meta"]["cached"] = False
+    return env, default_ttl_sec, min_ttl
 
 
 async def execute_query(req: DataQueryRequest) -> dict[str, Any]:
@@ -159,9 +226,9 @@ async def execute_query(req: DataQueryRequest) -> dict[str, Any]:
                     out["meta"]["cached"] = True
                     return out
 
-        envelope = await run_in_threadpool(_execute_sync, spec, resolved_args)
-        ttl = spec.cacheTtlSec if spec.cacheTtlSec is not None else default_ttl(spec.operation, spec.sourceType)
-        ttl = max(1, min(int(ttl), 86400))
+        envelope, default_ttl_sec, min_ttl_sec = await run_in_threadpool(_execute_sync, spec, resolved_args)
+        ttl = spec.cacheTtlSec if spec.cacheTtlSec is not None else default_ttl_sec
+        ttl = max(min_ttl_sec, min(int(ttl), 86400))
         with _CACHE_LOCK:
             if len(_CACHE) >= MAX_CACHE_ITEMS:
                 now_m = time.monotonic()

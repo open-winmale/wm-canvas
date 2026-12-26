@@ -436,6 +436,7 @@ class PiSession:
             from app.services.agent_mcp_service import mcp_secret_process_env
 
             mcp_env = mcp_secret_process_env(db)
+            mcp_env["WMCANVAS_SESSION_ID"] = self.id
         finally:
             db.close()
 

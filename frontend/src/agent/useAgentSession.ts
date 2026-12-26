@@ -4,7 +4,8 @@ import { apiGet, apiPost } from '../api/client';
 
 export interface AgentItem {
   id: string;
-  role: 'user' | 'assistant' | 'tool';
+  role: 'user' | 'assistant' | 'tool' | 'proposal';
+  proposal?: any;
   text?: string;
   thinking?: string;
   toolName?: string;

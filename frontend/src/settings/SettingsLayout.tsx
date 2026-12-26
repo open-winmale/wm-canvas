@@ -15,7 +15,7 @@ export const SETTINGS_NAV_ITEMS: SettingsNavItem[] = [
   { key: 'skills', label: 'Skill 技能', desc: '按需加载的领域技能包，支持内置、导入 zip 与自建技能', icon: Sparkles, group: '智能体' },
   { key: 'mcp', label: 'MCP 服务', desc: '接入外部工具服务（本地 stdio 或远程 HTTP），扩展智能体工具边界', icon: Plug, group: '智能体' },
   { key: 'wmshare', label: 'Wmshare 数据源', desc: 'Python SDK 行情接口服务地址与连接凭证配置', icon: Database, group: '数据源' },
-  { key: 'datasources', label: 'HTTP / 静态数据源', desc: '自定义 HTTP 接口与静态 JSON/CSV 数据源管理', icon: Globe, group: '数据源' },
+  { key: 'datasources', label: '自定义数据源', desc: 'HTTP 接口与静态数据的白名单连接、参数契约与字段映射管理', icon: Globe, group: '数据源' },
 ];
 
 export const SETTINGS_NAV_GROUPS = ['智能体', '数据源'];

@@ -20,6 +20,7 @@ def client(tmp_path, monkeypatch):
     import app.services.seed as seed_mod
 
     monkeypatch.setattr(seed_mod, "SessionLocal", TestingSession)
+    monkeypatch.setattr("app.services.data_service.SessionLocal", TestingSession)
     seed_mod.seed_initial_data()
 
     def override_get_db():

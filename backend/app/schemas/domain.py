@@ -150,18 +150,32 @@ class DataSourceCreate(APIModel):
     name: str = Field(min_length=1, max_length=200)
     config: dict[str, Any] = Field(default_factory=dict)
     secret: dict[str, Any] | None = None
+    baseUrl: str = ""
+    authType: str = "none"
+    slug: str = ""
+    enabled: bool = True
+    security: dict[str, Any] = Field(default_factory=dict)
 
 
 class DataSourceUpdate(APIModel):
     name: str | None = None
     config: dict[str, Any] | None = None
     secret: dict[str, Any] | None = None
+    baseUrl: str | None = None
+    authType: str | None = None
+    enabled: bool | None = None
+    security: dict[str, Any] | None = None
+    clearSecret: bool = False
 
 
 class DataSourceTest(APIModel):
     type: Literal["http", "static"] | None = None
     config: dict[str, Any] = Field(default_factory=dict)
     secret: dict[str, Any] | None = None
+    baseUrl: str = ""
+    authType: str = "none"
+    security: dict[str, Any] = Field(default_factory=dict)
+    sourceId: str | None = None
 
 
 AgentApiType = Literal["openai-completions", "openai-responses", "anthropic-messages", "google-generative-ai"]

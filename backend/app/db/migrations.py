@@ -9,6 +9,7 @@ from typing import Callable
 from sqlalchemy import JSON, Boolean, Connection, Engine, Integer, String, Text, inspect
 from sqlalchemy.schema import CreateIndex, CreateTable
 
+from app.db import models as _db_models  # noqa: F401  确保所有模型表已注册到 Base.metadata
 from app.db.session import Base
 
 logger = logging.getLogger(__name__)
@@ -112,11 +113,53 @@ def _v3_add_agent_mcp_servers(conn: Connection) -> None:
     _create_table_if_missing(conn, "agent_mcp_servers")
 
 
+def _v4_data_hub_up(conn: Connection) -> None:
+    import json
+
+    _create_table_if_missing(conn, "data_sources")
+    existing_cols = {c["name"] for c in inspect(conn).get_columns("data_sources")}
+    add_specs: list[tuple[str, str]] = [
+        ("slug", "VARCHAR(80) DEFAULT '' NOT NULL"),
+        ("base_url", "VARCHAR(1000) DEFAULT '' NOT NULL"),
+        ("auth_type", "VARCHAR(32) DEFAULT 'none' NOT NULL"),
+        ("enabled", "BOOLEAN DEFAULT 1 NOT NULL"),
+        ("origin", "VARCHAR(16) DEFAULT 'manual' NOT NULL"),
+        ("security_json", "JSON DEFAULT '{}'"),
+    ]
+    for col_name, ddl in add_specs:
+        if col_name not in existing_cols:
+            conn.exec_driver_sql(f'ALTER TABLE "data_sources" ADD COLUMN "{col_name}" {ddl}')
+            logger.info("[migrate] data_sources 补齐列 %s", col_name)
+
+    rows = conn.exec_driver_sql("SELECT id, config_json FROM data_sources").fetchall()
+    for row in rows:
+        cfg_raw = row[1]
+        cfg: dict = {}
+        if isinstance(cfg_raw, dict):
+            cfg = cfg_raw
+        elif isinstance(cfg_raw, str) and cfg_raw.strip():
+            try:
+                parsed = json.loads(cfg_raw)
+                cfg = parsed if isinstance(parsed, dict) else {}
+            except Exception:
+                cfg = {}
+        base_url = str(cfg.get("url") or cfg.get("baseUrl") or "").strip()[:1000]
+        slug = f"ds_{str(row[0])[:8]}"
+        conn.exec_driver_sql(
+            "UPDATE data_sources SET base_url = ?, slug = CASE WHEN slug IS NULL OR slug = '' THEN ? ELSE slug END WHERE id = ?",
+            (base_url, slug, row[0]),
+        )
+
+    _create_table_if_missing(conn, "data_operations")
+    _create_table_if_missing(conn, "data_source_proposals")
+
+
 # 版本化迁移列表：以后每次改表结构只需在末尾追加一项，例如 (2, "add_card_snapshots", _v2_up)，无需手动改版本号常量。
 MIGRATIONS: list[tuple[int, str, MigrationFn]] = [
     (1, "baseline_schema", _baseline_up),
     (2, "add_agent_skills", _v2_add_agent_skills),
     (3, "add_agent_mcp_servers", _v3_add_agent_mcp_servers),
+    (4, "data_hub_whitelist", _v4_data_hub_up),
 ]
 
 
