@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState } from 'react';
 
-export type SettingsTab = 'wmshare' | 'datasources' | 'agent';
+export type SettingsTab = 'wmshare' | 'datasources' | 'agent' | 'skills' | 'mcp';
 
 interface UiContextValue {
   settingsOpen: boolean;

@@ -9,6 +9,9 @@ interface ModalProps {
   children: React.ReactNode;
   width?: string;
   hideClose?: boolean;
+  hideHeader?: boolean;
+  bodyClassName?: string;
+  panelClassName?: string;
 }
 
 let bodyLockCount = 0;
@@ -43,7 +46,7 @@ export function useBodyScrollLock(locked: boolean) {
   }, [locked]);
 }
 
-export function Modal({ open, onClose, title, children, width = 'max-w-lg' }: ModalProps) {
+export function Modal({ open, onClose, title, children, width = 'max-w-lg', hideHeader = false, bodyClassName, panelClassName }: ModalProps) {
   useBodyScrollLock(open);
   useEffect(() => {
     if (!open) return;
@@ -55,8 +58,8 @@ export function Modal({ open, onClose, title, children, width = 'max-w-lg' }: Mo
   if (!open) return null;
   return createPortal(
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/40 p-4 backdrop-blur-[1px] overscroll-none" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-modal="true" className={`w-full ${width} max-h-[90vh] bg-white rounded-2xl shadow-2xl border border-neutral-200 flex flex-col overflow-hidden`}>
-        {title && (
+      <div role="dialog" aria-modal="true" className={`w-full ${width} max-h-[90vh] bg-white rounded-2xl shadow-2xl border border-neutral-200 flex flex-col overflow-hidden ${panelClassName || ''}`}>
+        {!hideHeader && title && (
           <div className="px-6 py-4 border-b border-neutral-100 flex items-center justify-between">
             <h3 className="text-base font-semibold text-neutral-900">{title}</h3>
             <button type="button" onClick={onClose} className="p-1.5 rounded-lg text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 cursor-pointer" aria-label="关闭弹窗">
@@ -64,7 +67,7 @@ export function Modal({ open, onClose, title, children, width = 'max-w-lg' }: Mo
             </button>
           </div>
         )}
-        <div className="overflow-auto flex-1 min-h-0">{children}</div>
+        <div className={bodyClassName || 'overflow-auto flex-1 min-h-0'}>{children}</div>
       </div>
     </div>,
     document.body,

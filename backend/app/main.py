@@ -12,10 +12,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.api import agent, agent_settings, cards, datasources, pages, settings, templates
+from app.api import agent, agent_mcp, agent_settings, agent_skills, cards, datasources, pages, settings, templates
 from app.agent.session_manager import get_session_manager
 from app.config import FRONTEND_DIST, SANDBOX_ORIGIN, sandbox_host, sandbox_port
-from app.db.session import init_db
+from app.db.session import SessionLocal, init_db
 from app.services.datasources.base import DataQueryError
 from app.services.seed import seed_initial_data
 from app.static.sandbox.sandbox_app import create_sandbox_app
@@ -30,6 +30,16 @@ class NoSignalServer(uvicorn.Server):
 async def lifespan(_app: FastAPI):
     init_db()
     seed_initial_data()
+    try:
+        from app.services.agent_skills_service import sync_builtin_skills
+
+        db = SessionLocal()
+        try:
+            sync_builtin_skills(db)
+        finally:
+            db.close()
+    except Exception:
+        pass
     try:
         from app.db.session import SessionLocal
         from app.services.attachment_service import cleanup_orphan_attachments
@@ -120,6 +130,8 @@ app.include_router(datasources.router)
 app.include_router(settings.router)
 app.include_router(agent_settings.router)
 app.include_router(agent.router)
+app.include_router(agent_skills.router)
+app.include_router(agent_mcp.router)
 
 
 if (FRONTEND_DIST / "assets").is_dir():

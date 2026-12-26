@@ -328,7 +328,13 @@ class PiSession:
             err_msg = record.get("errorMessage") or record.get("errorMessageText") or "模型请求暂时失败"
             self._emit({"type": "notice", "level": "warning", "message": f"模型服务暂时异常，正在自动重试：{err_msg}"})
         elif rtype == "extension_error":
-            self._emit({"type": "error", "message": f"工具扩展异常：{record.get('error') or record.get('message') or ''}"[:400]})
+            err_text = str(record.get("error") or record.get("message") or "")
+            if "mcp" in err_text.lower():
+                self._emit({"type": "notice", "level": "warning", "message": f"外部 MCP 服务提示：{err_text[:350]}"})
+            else:
+                self._emit({"type": "error", "message": f"工具扩展异常：{err_text}"[:400]})
+        elif rtype == "extension_ui_request":
+            self._handle_extension_ui_request(record)
         elif rtype == "agent_settled":
             self.is_streaming = False
             self._cur_assistant_id = None
@@ -349,6 +355,33 @@ class PiSession:
         return item
 
     # ---------------- RPC 调用与进程生命周期 ----------------
+
+    def _write_stdin_nowait(self, payload: dict[str, Any]) -> None:
+        proc = self.proc
+        if proc is None or proc.returncode is not None or proc.stdin is None:
+            return
+        try:
+            data = json.dumps(payload, ensure_ascii=False).encode("utf-8") + b"\n"
+            proc.stdin.write(data)
+        except Exception:
+            pass
+
+    def _handle_extension_ui_request(self, record: dict[str, Any]) -> None:
+        req_id = record.get("id")
+        method = str(record.get("method") or "")
+        fire_and_forget = {"notify", "setStatus", "setWidget", "setTitle", "set_editor_text"}
+        if req_id and method not in fire_and_forget:
+            self._write_stdin_nowait({"type": "extension_ui_response", "id": req_id, "cancelled": True})
+            self._emit({
+                "type": "notice",
+                "level": "warning",
+                "message": "已自动取消一项后台交互确认请求（如外部 MCP 授权或工具确认弹窗）以防会话卡死；如需配置凭证请在「设置 → MCP 服务」中操作。",
+            })
+        elif method == "notify":
+            msg = str(record.get("message") or "").strip()
+            ntype = str(record.get("notifyType") or "info")
+            if msg and ntype in ("warning", "error"):
+                self._emit({"type": "notice", "level": "warning", "message": f"Agent 扩展提示：{msg[:300]}"})
 
     async def _send_rpc(self, cmd: dict[str, Any], timeout: float = 20.0, check: bool = True) -> dict[str, Any]:
         proc = self.proc
@@ -400,11 +433,14 @@ class PiSession:
         db = factory()
         try:
             key_env = provider_key_env_map(db)
+            from app.services.agent_mcp_service import mcp_secret_process_env
+
+            mcp_env = mcp_secret_process_env(db)
         finally:
             db.close()
 
         args = build_pi_args(ref, session_file=self.pi_session_file)
-        env = build_pi_process_env(self.page_id, key_env)
+        env = build_pi_process_env(self.page_id, key_env, extra_env=mcp_env)
         self._closing_proc = False
         try:
             self.proc = await asyncio.create_subprocess_exec(

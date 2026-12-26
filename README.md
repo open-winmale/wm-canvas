@@ -76,7 +76,7 @@ WmCanvas 是一个轻量的金融看板产品。每张卡片都是一份单文�
 | 前端 | React 19、TypeScript、Vite 6、Tailwind CSS 4、react-grid-layout、TanStack Query、ECharts 5 |
 | 后端 | Python、FastAPI、SQLAlchemy 2、Pydantic 2、SQLite、`wmshare` Python SDK |
 | 卡片沙箱 | 跨源 iframe、Bridge SDK（postMessage + channelId 三重校验）、CSP 网络隔离、本地 ECharts |
-| 智能体 | Pi (`@earendil-works/pi-coding-agent@0.84.3`)、JSONL RPC 子进程、TypeScript 工具扩展、SSE 流式推送 |
+| 智能体 | Pi (`@earendil-works/pi-coding-agent@1.12.0`)、JSONL RPC 子进程、TypeScript 工具扩展、官方内置 MCP、Skill 技能系统、SSE 流式推送 |
 | 测试 | pytest（TestClient + 临时 SQLite）、Vitest（jsdom + 假时钟）、Playwright（手动单用例冒烟） |
 
 ## 快速开始
@@ -245,7 +245,7 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 ## AI 看板智能体
 
-内置 Pi（版本锁定在 `agent-runtime/package.json` 的 `0.84.3`），随项目本地安装，不要求用户全局安装 `pi`。
+内置 Pi（版本锁定在 `agent-runtime/package.json` 的 `1.12.0`），随项目本地安装，不要求用户全局安装 `pi`。
 
 ### 模型供应商配置
 
@@ -258,7 +258,9 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ### 安全隔离与密钥保护
 
 - **密钥加密落库**：API Key 用 `APP_SECRET_KEY` 派生的 Fernet 密钥加密后存入 SQLite `agent_providers` 表，接口只返回 `hasKey` 与后四位掩码；`data/pi-agent/models.json` 只写环境变量引用（如 `$WMCANVAS_KEY_<SLUG>`），真实密钥仅在拉起子进程时通过环境变量注入，不落明文文件、不进命令行参数。
-- **环境隔离**：子进程设置 `PI_CODING_AGENT_DIR=data/pi-agent`（不读写用户全局 `~/.pi/agent`）与 `PI_OFFLINE=1`，以 `-ne -ns -nc -np -nbt` 启动——不加载用户全局扩展/Skill/上下文文件，不授予系统 shell 或文件读写工具，只能调用 `wmcanvas-tools.ts` 注册的看板与数据工具。
+- **环境隔离**：子进程设置 `PI_CODING_AGENT_DIR=data/pi-agent`（不读写用户全局 `~/.pi/agent`）与 `PI_OFFLINE=1`，以 `-ne -ns -nc -np -nbt` 启动——不加载用户全局扩展/Skill/上下文文件，不授予系统 shell 或文件读写工具；通过显式 `-e` 只加载 `wmcanvas-tools.ts`（看板与数据工具）、`skill-tools.ts`（Skill 技能工具）以及官方内置 `builtin:mcp`（按需配 `builtin:tool-search` / `builtin:codemode`）。
+- **Skill 技能系统（开放 Agent Skills 规范）**：支持在「设置 → Skill 技能」启停、导入 zip、新建或删除技能；内置金融卡片工艺、数据接口选型、看板布局 SOP 三项技能。扩展在每轮对话前通过 `systemPromptOptions.sections` 增量注入 `<available_skills>` 目录（不改静态 `system-prompt.md`，保留提示词缓存），模型按需调用 `activate_skill` 获取正文、`read_skill_resource` 读取目录内文本资料（realpath 限制在技能目录内，zip 导入拦截路径穿越与符号链接）。上下文压缩导致已激活正文丢失时自动重新附上。
+- **MCP 服务（官方内置 MCP）**：支持在「设置 → MCP 服务」添加本地 stdio 或远程 Streamable HTTP 服务，支持测试连接与导入客户端 `mcpServers` JSON。密钥类环境变量/请求头 Fernet 加密存库，通过进程环境变量 `${...}` 引用注入；禁止 `!命令` 执行语法、非回环 HTTP 默认禁用（可信内网可显式勾选）；配置变更后平滑回收 Pi 进程下一条消息生效。后台 `extension_ui_request` 确认/授权弹窗自动回复取消，防止会话死锁。
 - **会话持久化**：对话记录存 SQLite `agent_chat_sessions`，Pi 原生会话存 `data/agent-sessions/*.jsonl`；后端重启、切换供应商或回收空闲进程后，可通过 `--session` 恢复原会话上下文。后端最多常驻 4 个空闲 Pi 进程，超出自动回收最久未用进程。
 - **工具前置校验**：`add_card` / `update_card` 在落库前静态检查 HTML，拦截外部 `<script src>`、卡片内 `fetch()`、非法 `data-wm-manifest` JSON 与内联 JS 语法错误，并把具体错误反馈给模型自我修正；`preview_data` 要求模型写绑定前先试取真实接口验证字段与单位。
 

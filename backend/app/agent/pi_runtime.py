@@ -11,6 +11,8 @@ from app.config import DATA_DIR, ROOT_DIR
 
 AGENT_RUNTIME_DIR = ROOT_DIR / "agent-runtime"
 EXTENSION_PATH = AGENT_RUNTIME_DIR / "extensions" / "wmcanvas-tools.ts"
+SKILL_EXTENSION_PATH = AGENT_RUNTIME_DIR / "extensions" / "skill-tools.ts"
+MCP_EXTENSION_PATH = AGENT_RUNTIME_DIR / "extensions" / "mcp-config.ts"
 SYSTEM_PROMPT_PATH = AGENT_RUNTIME_DIR / "system-prompt.md"
 
 
@@ -149,6 +151,11 @@ def build_pi_args(model_ref: dict, session_file: str | None = None, session_dir:
         "--session-dir", session_dir or str(get_pi_session_dir()),
         "-ne", "-ns", "-nc", "-np", "-nbt",
         "-e", str(EXTENSION_PATH),
+        "-e", str(SKILL_EXTENSION_PATH),
+        "-e", str(MCP_EXTENSION_PATH),
+        "-e", "builtin:mcp",
+        "-e", "builtin:tool-search",
+        "-e", "builtin:codemode",
         "--append-system-prompt", str(SYSTEM_PROMPT_PATH),
     ]
     slug = model_ref.get("slug")

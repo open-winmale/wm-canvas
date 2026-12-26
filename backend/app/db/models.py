@@ -129,3 +129,35 @@ class DataSource(Base, TimestampMixin):
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     config_json: Mapped[dict] = mapped_column(JSON, default=dict)
     secret_encrypted: Mapped[str] = mapped_column(Text, default="")
+
+
+class AgentSkill(Base, TimestampMixin):
+    __tablename__ = "agent_skills"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    description: Mapped[str] = mapped_column(Text, default="")
+    source: Mapped[str] = mapped_column(String(16), default="custom")
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    dir_name: Mapped[str] = mapped_column(String(80), nullable=False)
+
+
+class AgentMcpServer(Base, TimestampMixin):
+    __tablename__ = "agent_mcp_servers"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    transport: Mapped[str] = mapped_column(String(16), default="stdio")
+    command: Mapped[str] = mapped_column(String(500), default="")
+    args_json: Mapped[list] = mapped_column(JSON, default=list)
+    cwd: Mapped[str] = mapped_column(String(500), default="")
+    url: Mapped[str] = mapped_column(String(1000), default="")
+    env_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    headers_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    secret_env_encrypted: Mapped[str] = mapped_column(Text, default="")
+    secret_headers_encrypted: Mapped[str] = mapped_column(Text, default="")
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    exposure: Mapped[str] = mapped_column(String(16), default="direct")
+    timeout_sec: Mapped[int] = mapped_column(Integer, default=60)
+    allow_insecure_http: Mapped[bool] = mapped_column(Boolean, default=False)
+    description: Mapped[str] = mapped_column(String(500), default="")

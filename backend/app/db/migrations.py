@@ -92,9 +92,31 @@ def _baseline_up(conn: Connection) -> None:
             conn.exec_driver_sql(ddl)
 
 
+def _create_table_if_missing(conn: Connection, table_name: str) -> None:
+    existing = {t for t in inspect(conn).get_table_names() if not t.startswith("sqlite_")}
+    if table_name in existing:
+        return
+    table = Base.metadata.tables[table_name]
+    ddl = str(CreateTable(table, if_not_exists=True).compile(dialect=conn.dialect))
+    conn.exec_driver_sql(ddl)
+    for idx in table.indexes:
+        conn.exec_driver_sql(str(CreateIndex(idx, if_not_exists=True).compile(dialect=conn.dialect)))
+    logger.info("[migrate] 新建表 %s", table_name)
+
+
+def _v2_add_agent_skills(conn: Connection) -> None:
+    _create_table_if_missing(conn, "agent_skills")
+
+
+def _v3_add_agent_mcp_servers(conn: Connection) -> None:
+    _create_table_if_missing(conn, "agent_mcp_servers")
+
+
 # 版本化迁移列表：以后每次改表结构只需在末尾追加一项，例如 (2, "add_card_snapshots", _v2_up)，无需手动改版本号常量。
 MIGRATIONS: list[tuple[int, str, MigrationFn]] = [
     (1, "baseline_schema", _baseline_up),
+    (2, "add_agent_skills", _v2_add_agent_skills),
+    (3, "add_agent_mcp_servers", _v3_add_agent_mcp_servers),
 ]
 
 

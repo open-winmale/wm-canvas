@@ -10,9 +10,14 @@ const TOOL_LABELS: Record<string, string> = {
   move_card: '调整卡片布局',
   remove_card: '移除卡片',
   save_as_template: '另存为模板',
+  activate_skill: '加载扩展技能',
+  read_skill_resource: '读取技能参考资料',
 };
 
 export function toolLabel(name?: string): string {
   if (!name) return '工具调用';
-  return TOOL_LABELS[name] || name;
+  if (TOOL_LABELS[name]) return TOOL_LABELS[name];
+  const m = name.match(/^mcp__(.+)__(.+)$/);
+  if (m) return `MCP · ${m[1]} / ${m[2]}`;
+  return name;
 }
