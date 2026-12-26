@@ -296,7 +296,7 @@ export function BoardPage() {
         onAskAI={(prompt) => {
           setAddOpen(false);
           setAgentOpen(true);
-          setAiPromptRequest({ text: prompt, nonce: Date.now() });
+          if (prompt && prompt.trim()) setAiPromptRequest({ text: prompt.trim(), nonce: Date.now() });
         }}
       />
 
