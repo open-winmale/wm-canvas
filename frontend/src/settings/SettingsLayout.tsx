@@ -14,7 +14,7 @@ export const SETTINGS_NAV_ITEMS: SettingsNavItem[] = [
   { key: 'agent', label: 'AI 智能体', desc: '模型供应商、默认上下文参数与内置 Pi 运行时状态', icon: Bot, group: '智能体' },
   { key: 'skills', label: 'Skill 技能', desc: '按需加载的领域技能包，支持内置、导入 zip 与自建技能', icon: Sparkles, group: '智能体' },
   { key: 'mcp', label: 'MCP 服务', desc: '接入外部工具服务（本地 stdio 或远程 HTTP），扩展智能体工具边界', icon: Plug, group: '智能体' },
-  { key: 'wmshare', label: 'Wmshare 数据源', desc: 'Python SDK 行情接口凭证与额度模式配置', icon: Database, group: '数据源' },
+  { key: 'wmshare', label: 'Wmshare 数据源', desc: 'Python SDK 行情接口服务地址与连接凭证配置', icon: Database, group: '数据源' },
   { key: 'datasources', label: 'HTTP / 静态数据源', desc: '自定义 HTTP 接口与静态 JSON/CSV 数据源管理', icon: Globe, group: '数据源' },
 ];
 

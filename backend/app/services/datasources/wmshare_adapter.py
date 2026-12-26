@@ -478,8 +478,6 @@ def _execute_internal(
     return value, extra_meta
 
 
-APPLY_KEY_URL = "https://open.winmale.com/sdk-api"
-
 QUOTA_CODES = frozenset({
     "EC_BALANCE_EXHAUSTED",
     "DAILY_EC_CAP_EXCEEDED",
@@ -523,14 +521,14 @@ def _map_error(exc: Exception, *, public_pool: bool | None = None) -> DataQueryE
                 msg,
                 status_code=429,
                 code="public_pool_quota_exhausted",
-                hint=f"匿名公共池免费试用额度已用完（全体用户共享），重试无法恢复。请到 {APPLY_KEY_URL} 免费申请专属 API Key，并在「设置 → Wmshare 数据源」填入 Client ID 与 API Key。",
+                hint="当前未认证模式的免费额度已用完，重试无法恢复；可在设置中配置数据源凭证后重试。",
                 retryable=False,
             )
         return DataQueryError(
             msg,
             status_code=429,
             code="quota_exhausted",
-            hint=f"当前专属凭证配额已耗尽（如周额度或当日上限），可更换默认应用凭证或前往 {APPLY_KEY_URL} 升级/充值额度。",
+            hint="当前数据源凭证配额已耗尽，请稍后重试或更换有效凭证。",
             retryable=False,
         )
 
@@ -539,7 +537,7 @@ def _map_error(exc: Exception, *, public_pool: bool | None = None) -> DataQueryE
             msg,
             status_code=403,
             code="public_pool_blocked",
-            hint=f"当前网络已被禁止访问匿名公共池，配置专属 Client ID / API Key 后不受此限制。请到 {APPLY_KEY_URL} 申请并填入「设置 → Wmshare 数据源」。",
+            hint="当前网络未认证访问被上游拒绝；可在设置中配置数据源凭证后重试。",
             retryable=False,
         )
     if code_s == "ip_rate_limited" or "免注册请求次数已达上限" in msg:
@@ -547,7 +545,7 @@ def _map_error(exc: Exception, *, public_pool: bool | None = None) -> DataQueryE
             msg,
             status_code=429,
             code="public_pool_rate_limited",
-            hint=f"本网络的匿名公共池请求频次已达上限，可稍后重试或降低刷新频率；申请专属 API Key 可获得独立额度：{APPLY_KEY_URL}",
+            hint="当前网络请求频次已达上游上限，请降低卡片刷新频率或稍后重试。",
             retryable=True,
         )
     if code_s == "pool_unavailable" or code_s == "APP_SUSPENDED" or "免注册访问暂不可用" in msg:
@@ -555,7 +553,7 @@ def _map_error(exc: Exception, *, public_pool: bool | None = None) -> DataQueryE
             msg,
             status_code=429,
             code="public_pool_unavailable",
-            hint=f"匿名公共池暂时暂停服务，可稍后重试；配置专属凭证可立即避开公共池限制：{APPLY_KEY_URL}",
+            hint="上游未认证访问服务暂时不可用，可稍后重试或配置凭证后重试。",
             retryable=True,
         )
 
@@ -571,24 +569,19 @@ def _map_error(exc: Exception, *, public_pool: bool | None = None) -> DataQueryE
                 msg,
                 status_code=http_status or 403,
                 code="public_pool_denied",
-                hint=f"匿名公共池访问被拒绝，重试通常无效。建议到 {APPLY_KEY_URL} 免费申请专属 API Key，并填入「设置 → Wmshare 数据源」。",
+                hint="未认证模式访问被拒绝；可在「设置 → 数据源」中配置 Client ID 与 API Key 后重试。",
                 retryable=False,
             )
         return DataQueryError(
             msg,
             status_code=http_status or 401,
             code="credential_error",
-            hint=f"请检查设置里的 Client ID / API Key 是否正确且未过期；如需申请新凭证可访问 {APPLY_KEY_URL}，或全部留空切回匿名公共池。",
+            hint="请检查「设置 → 数据源」中的 Client ID 与 API Key 是否正确且有效。",
             retryable=False,
         )
 
     if http_status == 429 or code_s.lower() in ("rate_limited", "limit") or "429" in msg or "limit" in code_s.lower() or "限流" in msg:
-        hint = (
-            f"触发请求频次限流，建议降低刷新频率、使用批量查询或稍后重试；经常遇到可前往 {APPLY_KEY_URL} 申请专属 API Key 提升额度。"
-            if public_pool
-            else "触发请求频次限流；请降低刷新频率、使用批量查询或稍后重试。"
-        )
-        return DataQueryError(msg, status_code=429, code="rate_limited", hint=hint, retryable=True)
+        return DataQueryError(msg, status_code=429, code="rate_limited", hint="触发上游请求频次限流，请降低刷新频率、合并批量查询或稍后重试。", retryable=True)
 
     if "timeout" in low or "timed out" in low or isinstance(exc, TimeoutError):
         return DataQueryError(f"接口请求超时: {msg}", status_code=504, code="timeout", hint="网络请求超时，可稍后重试。", retryable=True)
@@ -653,7 +646,7 @@ def test_connection(overrides: dict[str, Any] | None = None) -> dict[str, Any]:
             "latencyMs": latency,
             "market": snap["market"],
             "sample": sanitize_value(records[0] if records else None),
-            "message": "连接成功，Python SDK 直连可用" if auth_mode == "credentials" else "匿名公共池连接可用（未配置专属凭证）",
+            "message": "连接成功，Python SDK 直连可用" if auth_mode == "credentials" else "连接成功（当前为未配置凭证模式）",
             "hint": None,
         }
     except Exception as exc:

@@ -27,7 +27,7 @@ class AuthError(Exception):
         self.status = status
 
 
-APPLY_URL = "https://open.winmale.com/sdk-api"
+PROMO_URL = "open.winmale.com/sdk-api"
 
 
 @pytest.mark.parametrize("qcode", ["EC_BALANCE_EXHAUSTED", "DAILY_EC_CAP_EXCEEDED", "INSIGHT_CREDIT_EXHAUSTED", "DAILY_INSIGHT_CREDIT_CAP_EXCEEDED"])
@@ -36,8 +36,8 @@ def test_public_pool_quota_exhausted_mapping(qcode):
     assert err.code == "public_pool_quota_exhausted"
     assert err.status_code == 429
     assert err.retryable is False
-    assert APPLY_URL in err.hint
-    assert "重试无法恢复" in err.hint
+    assert PROMO_URL not in err.hint
+    assert "重试无法恢复" in err.hint or "重试" in err.hint
 
 
 def test_credentials_quota_exhausted_mapping():
@@ -45,27 +45,27 @@ def test_credentials_quota_exhausted_mapping():
     assert err.code == "quota_exhausted"
     assert err.status_code == 429
     assert err.retryable is False
-    assert APPLY_URL in err.hint
+    assert PROMO_URL not in err.hint and err.hint
 
 
 def test_public_pool_special_codes_not_confused_with_credentials():
     banned = adapter._map_error(AuthError("本网络已被禁止免注册访问（HTTP 403，IP_BANNED）", code="ip_banned", status=403), public_pool=True)
     assert banned.code == "public_pool_blocked"
     assert banned.retryable is False
-    assert APPLY_URL in banned.hint
+    assert PROMO_URL not in banned.hint and banned.hint
 
     ip_limit = adapter._map_error(LimitError("本网络的免注册请求次数已达上限", code="ip_rate_limited", status=429), public_pool=True)
     assert ip_limit.code == "public_pool_rate_limited"
     assert ip_limit.retryable is True
-    assert APPLY_URL in ip_limit.hint
+    assert PROMO_URL not in ip_limit.hint and ip_limit.hint
 
     pool_down = adapter._map_error(LimitError("免注册访问暂不可用", code="pool_unavailable", status=429), public_pool=True)
     assert pool_down.code == "public_pool_unavailable"
-    assert APPLY_URL in pool_down.hint
+    assert PROMO_URL not in pool_down.hint and pool_down.hint
 
     pool_denied = adapter._map_error(AuthError("免注册访问被拒绝", code="denied", status=401), public_pool=True)
     assert pool_denied.code == "public_pool_denied"
-    assert APPLY_URL in pool_denied.hint
+    assert PROMO_URL not in pool_denied.hint and pool_denied.hint
 
     cred_denied = adapter._map_error(AuthError("OAuth 认证失败", code="oauth_denied", status=401), public_pool=False)
     assert cred_denied.code == "credential_error"
@@ -95,7 +95,7 @@ def test_data_query_http_error_detail_carries_hint_and_retryable(monkeypatch):
     detail = resp.json()["detail"]
     assert detail["code"] == "public_pool_quota_exhausted"
     assert detail["retryable"] is False
-    assert APPLY_URL in detail["hint"]
+    assert PROMO_URL not in detail["hint"] and detail["hint"]
     clear_data_cache()
 
 
@@ -121,7 +121,7 @@ def test_settings_pair_error_and_test_connection_hint(monkeypatch):
         asyncio.run(run_pair_check())
     err = exc_info.value
     assert err.code == "credential_pair_required"
-    assert APPLY_URL in err.hint
+    assert PROMO_URL not in err.hint and err.hint
     assert writes == []  # 校验失败绝不写 .env
 
     def fake_get_client(**kwargs):
@@ -130,4 +130,4 @@ def test_settings_pair_error_and_test_connection_hint(monkeypatch):
     monkeypatch.setattr(adapter, "get_client", fake_get_client)
     res = adapter.test_connection(overrides={"clientId": "", "apiKey": ""})
     assert res["ok"] is False
-    assert APPLY_URL in res["hint"]
+    assert PROMO_URL not in res["hint"] and res["hint"]

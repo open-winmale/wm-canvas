@@ -55,14 +55,7 @@ async function callApi(path: string, method = "GET", body?: unknown, signal?: Ab
     const hint = typeof detail === "object" && detail?.hint ? `（建议：${detail.hint}）` : "";
     const codeRaw = typeof detail === "object" && detail?.code ? String(detail.code) : "";
     const code = codeRaw ? ` [${codeRaw}]` : "";
-    const quotaNoticeCodes = new Set([
-      "public_pool_quota_exhausted", "public_pool_rate_limited", "public_pool_blocked",
-      "public_pool_unavailable", "public_pool_denied", "quota_exhausted",
-    ]);
-    const extra = quotaNoticeCodes.has(codeRaw)
-      ? "\n[给助手的行动指引] 这是 wmshare 数据额度/公共池限制问题，不是卡片代码问题，禁止反复重试或编造数据。请在回复中明确告知用户当前额度情况，并提供申请链接 https://open.winmale.com/sdk-api 免费申请 API Key，说明配置入口为「设置 → Wmshare 数据源」（填入 Client ID 与 API Key 保存后卡片会自动恢复）。"
-      : "";
-    throw new Error(`${msg}${hint} [HTTP ${res.status}]${code}${extra}`);
+    throw new Error(`${msg}${hint} [HTTP ${res.status}]${code}`);
   }
   return parsed;
 }

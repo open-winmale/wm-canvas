@@ -30,8 +30,5 @@ description: 为 WmCanvas 卡片检索、选择、验证 wmshare 真实数据接
 ## 5. 报错分类与应对（不要盲改卡片）
 - **参数/标的代码错误**：报错信息通常含参数校验或代码不存在提示 → 修正 `args` 或换代码格式后重新 `preview_data`。
 - **接口不返回字段**：`preview_data` 的 `columns` 与预期不符 → 换接口或用卡片端已有真实列渲染，绝不伪造缺失列。
-- **额度 / 公共池异常**（最高警惕）：当错误 `code` 属于 `public_pool_quota_exhausted`、`public_pool_rate_limited`、`public_pool_blocked`、`public_pool_unavailable`、`public_pool_denied`、`quota_exhausted`，或工具错误附带 `[给助手的行动指引]` 时：
-  - 这是 wmshare 数据源额度或访问限制，**不是卡片代码或参数问题**；
-  - **禁止**换接口反复重试，**禁止**改成假数据或静态数据绕过；
-  - 明确告知用户当前额度情况，给出免费申请链接 `https://open.winmale.com/sdk-api`，指引用户在网页右上角「设置 → Wmshare 数据源 (Python SDK)」填入 `Client ID` 与 `API Key` 保存（保存后卡片自动恢复拉取）。
+- **配额耗尽或限流报错**：当工具返回的 `code` 为 `quota_exhausted`、`rate_limited` 等配额/限流类错误时，这是数据源访问配额或频次限制，不是卡片代码问题——不要换接口反复重试，也不要改成假数据绕过，直接向用户说明工具返回的原因与建议。
 - **空数据（0 行）但接口正常**：如非交易日、筛选条件过严 → 如实显示「暂无数据」并提供放宽筛选/刷新入口，不要编数据填充。

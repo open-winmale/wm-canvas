@@ -8,7 +8,6 @@ import { SettingsModal } from './settings/SettingsModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BoardPage } from './pages/BoardPage';
 import { NewPageModal } from './pages/PageModals';
-import { QuotaNoticeBanner, useActiveQuotaNotice } from './components/QuotaNoticeBanner';
 import { TemplateLibraryPage } from './editor/TemplateLibraryPage';
 import type { PageSummary } from './types/domain';
 
@@ -27,7 +26,6 @@ export function App() {
   const navigate = useNavigate();
   const { openSettings, boardFullscreen } = useUi();
   const [newPageOpen, setNewPageOpen] = useState(false);
-  const quotaNotice = useActiveQuotaNotice();
 
   const { data: pages = [] } = useQuery({
     queryKey: ['pages'],
@@ -107,15 +105,11 @@ export function App() {
               type="button"
               onClick={() => openSettings('wmshare')}
               data-testid="wmshare-auth-badge"
-              className={`hidden lg:flex items-center gap-1.5 text-[11px] px-2 py-1 rounded-full border cursor-pointer transition-colors ${
-                quotaNotice
-                  ? 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
-                  : 'text-neutral-500 bg-neutral-50 border-neutral-200/70 hover:bg-neutral-100'
-              }`}
-              title={quotaNotice ? '数据额度异常，点击打开 Wmshare 凭证设置' : '数据通过后端 Python SDK 直连，点击配置凭证'}
+              className="hidden lg:flex items-center gap-1.5 text-[11px] px-2 py-1 rounded-full border cursor-pointer transition-colors text-neutral-500 bg-neutral-50 border-neutral-200/70 hover:bg-neutral-100"
+              title="点击配置数据源连接凭证"
             >
-              <span className={`w-1.5 h-1.5 rounded-full ${quotaNotice ? 'bg-red-500' : wmSettings.authMode === 'credentials' ? 'bg-emerald-500' : 'bg-amber-500'}`} />
-              <span>{quotaNotice ? 'Python SDK · 额度异常' : `Python SDK · ${wmSettings.authMode === 'credentials' ? '专属凭证' : '公共池'}`}</span>
+              <span className={`w-1.5 h-1.5 rounded-full ${wmSettings.authMode === 'credentials' ? 'bg-emerald-500' : 'bg-neutral-400'}`} />
+              <span>{`Python SDK · ${wmSettings.authMode === 'credentials' ? '已配置凭证' : '未配置凭证'}`}</span>
             </button>
           )}
           <button
@@ -129,8 +123,6 @@ export function App() {
         </div>
       </header>
       )}
-
-      <QuotaNoticeBanner notice={quotaNotice} />
 
       <main className="flex-1 min-w-0">
         <ErrorBoundary resetKey={location.pathname}>

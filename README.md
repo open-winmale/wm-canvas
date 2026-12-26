@@ -204,7 +204,7 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 | `WMSHARE_CLIENT_SECRET` | 空 | API Key（对应 SDK `client_secret`），仅保存在后端本地 |
 | `WMSHARE_DEFAULT_MARKET` | `cn` | 默认市场（`cn` / `hk` / `us`） |
 
-未配置 `Client ID` / `API Key` 时默认使用匿名公共池（额度与频次由全体用户共享）。当公共池试用额度耗尽（`EC_BALANCE_EXHAUSTED` 等终态码）或触发公共池限制时，后端按 SDK 错误码精确区分并标记终态额度错误不可盲目重试，卡片错误面板展示明确提示与申请地址，页面顶部同时弹出琥珀色提醒横幅与「额度异常」徽章（提供直达 `https://open.winmale.com/sdk-api` 的「获取 wmshare API KEY」外跳按钮与「去设置填入凭证」入口；保存凭证后卡片自动重查恢复、提示自动消失）；AI 工具遇到同类错误也会引导用户申请并配置凭证，而不是反复重试或改写卡片。
+未配置 `Client ID` / `API Key` 时默认使用上游未认证连接模式。当遇到配额耗尽（`EC_BALANCE_EXHAUSTED` 等终态码）或触发限流时，后端按 SDK 错误码分类并标记终态错误不可盲目重试（`retryable=false`），具体错误信息与排查建议只在卡片自身的错误面板中展示（支持点击重试），不弹出全局横幅或外部申请链接引导。
 | `SANDBOX_HOST` | `127.0.0.1` | 沙箱服务监听主机 |
 | `SANDBOX_PORT` | `8010` | 沙箱服务监听端口 |
 

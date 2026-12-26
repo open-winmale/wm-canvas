@@ -88,22 +88,15 @@ export function WmshareSourceSection({ active }: { active: boolean }) {
 
   return (
     <div className="p-6 space-y-5">
-      <div className={`rounded-xl p-3.5 text-xs border space-y-1.5 ${data.authMode === 'credentials' ? 'bg-emerald-50/70 border-emerald-200 text-emerald-800' : 'bg-amber-50/70 border-amber-200 text-amber-800'}`}>
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            {data.authMode === 'credentials' ? <CheckCircle2 size={15} /> : <PlugZap size={15} />}
-            <span>
-              {data.authMode === 'credentials' ? '已配置应用凭证（专属额度）' : data.authMode === 'partial' ? '凭证未完整（需成对填写）' : '未配置凭证（匿名公共池）'}
-              {' · '}SDK v{data.sdkVersion}
-            </span>
-          </div>
-          <span className="font-mono text-[11px] opacity-80">存储：项目 .env</span>
+      <div className={`rounded-xl p-3.5 text-xs border flex items-center justify-between ${data.authMode === 'credentials' ? 'bg-emerald-50/70 border-emerald-200 text-emerald-800' : 'bg-neutral-50 border-neutral-200 text-neutral-600'}`}>
+        <div className="flex items-center gap-2">
+          <CheckCircle2 size={15} />
+          <span>
+            {data.authMode === 'credentials' ? '已配置数据源凭证' : data.authMode === 'partial' ? '凭证未完整（需成对填写）' : '未配置凭证（使用默认连接模式）'}
+            {' · '}SDK v{data.sdkVersion}
+          </span>
         </div>
-        {data.authMode !== 'credentials' && (
-          <p className="text-[11px] text-amber-800/90 leading-relaxed">
-            匿名公共池免费额度由全体用户共享，用完后数据卡片会报错且重试无效；建议提前点击下方「获取 wmshare API KEY」免费申请专属凭证并填入保存。
-          </p>
-        )}
+        <span className="font-mono text-[11px] opacity-80">存储：项目 .env</span>
       </div>
 
       <div className="grid grid-cols-2 gap-4">
@@ -155,7 +148,7 @@ export function WmshareSourceSection({ active }: { active: boolean }) {
               type={showKey ? 'text' : 'password'}
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
-              placeholder={data.apiKeyPreview ? `已配置 ${data.apiKeyPreview} · 留空保持不变` : '输入 API Key；留空则使用匿名公共池'}
+              placeholder={data.apiKeyPreview ? `已配置 ${data.apiKeyPreview} · 留空保持不变` : '输入 API Key（需与 Client ID 配对填写）'}
               data-testid="settings-api-key"
               className="w-full pl-3 pr-10 py-2 rounded-xl border border-neutral-200 text-xs font-mono outline-none focus:border-neutral-500"
             />
@@ -164,7 +157,7 @@ export function WmshareSourceSection({ active }: { active: boolean }) {
             </button>
           </div>
           <p className="text-[11px] text-neutral-500 mt-1.5">
-            密钥仅保存在后端本地 <code className="font-mono">.env</code> 文件中，浏览器只拿到掩码；若同时留空 Client ID 与 API Key 则切回匿名公共池。
+            密钥仅保存在后端本地 <code className="font-mono">.env</code> 文件中，浏览器只拿到掩码；Client ID 与 API Key 需成对填写，或同时留空。
           </p>
         </div>
       </div>
@@ -181,19 +174,6 @@ export function WmshareSourceSection({ active }: { active: boolean }) {
             </div>
           )}
           {testResult.hint && <div className="text-[11px] opacity-90">建议：{testResult.hint}</div>}
-          {!testResult.ok && (
-            <div className="pt-1.5">
-              <a
-                href="https://open.winmale.com/sdk-api"
-                target="_blank"
-                rel="noopener noreferrer"
-                data-testid="wmshare-test-apply-link"
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-white text-neutral-800 border border-red-200 hover:bg-red-50 transition-colors"
-              >
-                <KeyRound size={11} /> 前往申请 wmshare API KEY <ExternalLink size={10} />
-              </a>
-            </div>
-          )}
         </div>
       )}
 
